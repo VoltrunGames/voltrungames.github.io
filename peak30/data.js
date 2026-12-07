@@ -254,7 +254,7 @@ window.P30_RECIPES = {
 // id: [Name, Abteilung]. Salz, Pfeffer, Gewürze und Öl setzen die Rezepte als vorhanden voraus.
 window.P30_INGR = {
   haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"], gemhack:["Gemischtes Hack","Fleisch & Wurst"], rindhackn:["Rinderhack normal (15–20 %)","Fleisch & Wurst"],
-  gefwurst:["Geflügel-Bratwurst","Fleisch & Wurst"], gefwuerstchen:["Geflügelwürstchen","Fleisch & Wurst"], putenschinken:["Putenschinken/Aufschnitt","Fleisch & Wurst"],
+  gefwurst:["Geflügel-Bratwurst","Fleisch & Wurst"], bratwurst:["Bratwurst/Currywurst (normal)","Fleisch & Wurst"], gefwuerstchen:["Geflügelwürstchen","Fleisch & Wurst"], wuerstchen:["Wiener Würstchen (normal)","Fleisch & Wurst"], putenschinken:["Putenschinken/Aufschnitt","Fleisch & Wurst"],
   eier:["Eier","Kühlregal"], skyr:["Skyr","Kühlregal"], joghurt:["Joghurt 1,5 %","Kühlregal"], milch:["Milch 1,5 %","Kühlregal"], milchn:["Milch 3,5 %","Kühlregal"],
   kaeselight:["Light-Käse (gerieben/Scheiben)","Kühlregal"], kaese:["Käse normal (gerieben/Scheiben)","Kühlregal"], mozza:["Mozzarella light","Kühlregal"], mozzan:["Mozzarella normal","Kühlregal"], frischkaese:["Frischkäse light","Kühlregal"], frischkaesen:["Frischkäse normal","Kühlregal"], butter:["Butter/Rama","Kühlregal"],
   tomaten:["Tomaten","Obst & Gemüse"], gurke:["Gurke","Obst & Gemüse"], paprika:["Paprika","Obst & Gemüse"], zwiebel:["Zwiebeln","Obst & Gemüse"],
@@ -276,10 +276,10 @@ window.P30_NEEDS = {
   "Curry-Reis-Chicken light": ["haehnchen","reis","kokos|kokosn","paprika","zwiebel"],
   "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack|gemhack|rindhackn","passiert","nudeln","zwiebel","karotten"],
   "Nudel-Schinken-Auflauf light": ["nudeln","putenschinken","eier","milch|milchn","kaeselight|kaese"],
-  "Currywurst (Geflügel) + Airfryer-Pommes": ["gefwurst","kartoffeln","ketchup|passiert"],
+  "Currywurst (Geflügel) + Airfryer-Pommes": ["gefwurst|bratwurst","kartoffeln","ketchup|passiert"],
   "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack|gemhack|rindhackn","wraps","bohnen","mais","paprika","kaeselight|kaese"],
   "Wrap-Pizza mit Hähnchen": ["wraps","tomatensosse|passiert","mozza|mozzan","haehnchen|putenschinken"],
-  "Nudeln mit Tomatensoße + Geflügelwürstchen": ["nudeln","tomatensosse|passiert","gefwuerstchen"],
+  "Nudeln mit Tomatensoße + Geflügelwürstchen": ["nudeln","tomatensosse|passiert","gefwuerstchen|wuerstchen"],
   "Meal-Prep-Box Hähnchen + Reis + Gemüse": ["haehnchen","reis","paprika","gurke"],
   "Rührei-Wrap mit Käse": ["eier","wraps","kaeselight|kaese","paprika"],
   "Hähnchen-Reis-Pfanne": ["haehnchen","reis","paprika","zwiebel","sojasosse"],
@@ -345,6 +345,8 @@ window.P30_VARTYPES = {
   mozza:  { l:"Mozzarella", o:[["Light", 0, 0, "mozza"], ["Normal", 0.85, -0.01, "mozzan"]] },
   frisch: { l:"Frischkäse", o:[["Light", 0, 0, "frischkaese"], ["Normal", 1.3, -0.04, "frischkaesen"]] },
   milch:  { l:"Milch", o:[["1,5 %", 0, 0, "milch"], ["3,5 %", 0.17, 0, "milchn"]] },
+  wurst:  { l:"Wurst", o:[["Geflügel", 0, 0, "gefwurst"], ["Normal (Schwein)", 0.9, -0.03, "bratwurst"]] },
+  wuerst: { l:"Würstchen", o:[["Geflügel", 0, 0, "gefwuerstchen"], ["Normal", 0.7, 0, "wuerstchen"]] },
   kokos:  { l:"Kokosmilch", o:[["Light", 0, 0, "kokos"], ["Normal", 1.05, 0.01, "kokosn"]] }
 };
 window.P30_VARS = {
@@ -356,6 +358,8 @@ window.P30_VARS = {
   "Nudel-Schinken-Auflauf light": [["kaese",30],["milch",100]],
   "Wrap-Pizza mit Hähnchen": [["mozza",60]],
   "Curry-Reis-Chicken light": [["kokos",100]],
+  "Currywurst (Geflügel) + Airfryer-Pommes": [["wurst",200]],
+  "Nudeln mit Tomatensoße + Geflügelwürstchen": [["wuerst",100]],
   "Rührei-Wrap mit Käse": [["kaese",30]],
   "Überbackener Schinken-Toast (3 Scheiben)": [["kaese",60]],
   "Omelett mit Schinken & Käse": [["kaese",30]],

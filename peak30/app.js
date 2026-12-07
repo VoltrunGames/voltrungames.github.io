@@ -616,8 +616,16 @@ function loadScanLib(){
   return new Promise((res, rej) => { const s = document.createElement("script"); s.src = SCAN_LIB; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 }
 function stopScan(){ if (scanner){ const s = scanner; scanner = null; s.stop().catch(()=>{}).finally(() => { try { s.clear(); } catch(e){} }); } }
+const NSCAN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.Scanner : null;
 async function scanSheet(onCode, title){
   onCode = typeof onCode === "function" ? onCode : lookupBarcode;
+  if (NSCAN){
+    try {
+      const r = await NSCAN.scan();
+      if (r && r.code) onCode(r.code);
+      return;
+    } catch(e){ toast("Scanner: " + (e && e.message || e)); /* Fallback: manuelle Eingabe */ }
+  }
   openSheet(`<h2>📷 ${esc(title || "Barcode scannen")}</h2><div id="scanBox"></div>
     <div class="mut small" style="margin:10px 2px">Barcode ruhig ins Bild halten. Klappt die Kamera nicht, Nummer eintippen:</div>
     <div class="row"><input id="codeIn" type="number" inputmode="numeric" placeholder="4001234567890"><button class="btn" id="codeOk">OK</button></div>
@@ -1143,7 +1151,9 @@ const INGR_RULES = [
   [/rinderhack|hackfleisch.*rind|rind.*hackfleisch|rind.*hack/, n => /\b5 ?%|mager|fettarm|light/.test(n) ? "rindhack" : "rindhackn"],
   [/hahnchenschenkel|hahnchenkeule|schenkel|keule/, "schenkel"],
   [/hahnchen.*brat?wurst|gefl.*bratwurst|puten.*bratwurst|gefl.*rostbratwurst/, "gefwurst"],
+  [/currywurst|bratwurst|rostbratwurst|grillwurst|krakauer/, n => /gefl|puten|hahnchen|chicken/.test(n) ? "gefwurst" : "bratwurst"],
   [/gefl.*wurstchen|gefl.*wiener|puten.*wiener|hahnchen.*wiener|gefl.*frankfurter/, "gefwuerstchen"],
+  [/wiener|wurstchen|frankfurter|bockwurst/, "wuerstchen"],
   [/putenbrust|putenschinken|hahnchenbrust.*aufschnitt|kochschinken|hinterschinken|schinken/, "putenschinken"],
   [/hahnchenbrust|hahnchen.*filet|hahnchen.*geschnetzel|chicken breast|hahnchen.*innenfilet|hahnchen/, "haehnchen"],
   [/mozzarella/, n => /light|leicht|fettarm|minus/.test(n) ? "mozza" : "mozzan"],
