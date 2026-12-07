@@ -17,7 +17,7 @@ function defaults(){
   return {
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
-               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, rest:75 },
+               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, neckUntil:"2026-12-21", rest:75 },
     rem:{ on:false, water:"10:00,12:00,14:00,16:00,18:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true, creatine:"10:00" },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
@@ -947,12 +947,19 @@ const EX = {
   hip:  { n:"Hip Thrust (Bank)", s:3, lo:10, hi:15, w:true, tip:"Schultern an der Bank, Hantel auf der Hüfte, Po hochdrücken und oben 1 Sek. halten." },
   pu:   { n:"Liegestütze", s:3, lo:8, hi:12, w:false, tip:"Körper wie ein Brett, Brust bis knapp über den Boden. Zu schwer? Auf den Knien." },
   plank:{ n:"Plank", s:3, lo:30, hi:45, w:false, sec:true, tip:"Unterarme unter den Schultern, Po nicht hoch, Bauch fest. Nacken lang lassen." },
+  bsq:  { n:"Kniebeugen ohne Gewicht", s:3, lo:12, hi:20, w:false, tip:"Arme locker nach vorne, Po nach hinten, so tief es bequem geht. Blick geradeaus, Nacken entspannt. Zu leicht? Langsamer runter (3 Sek.)." },
+  blunge:{ n:"Ausfallschritte ohne Gewicht", s:3, lo:8, hi:12, w:false, side:true, tip:"Hände an die Hüfte, großer Schritt, hinteres Knie fast zum Boden. Pro Bein. Keine Hanteln, die ziehen am Nacken." },
+  gb:   { n:"Glute Bridge (am Boden)", s:3, lo:12, hi:20, w:false, tip:"Rückenlage, Kopf liegt entspannt auf, Füße aufgestellt. Po hochdrücken, oben 2 Sek. halten. Kein Kissen-Wechsel, Kopf bleibt liegen." },
+  calf: { n:"Wadenheben", s:3, lo:15, hi:25, w:false, tip:"An der Wand oder Tür festhalten, langsam auf die Zehenspitzen und wieder runter." },
+  wall: { n:"Wandsitzen", s:3, lo:30, hi:60, w:false, sec:true, tip:"Rücken an die Wand, runterrutschen bis die Knie fast 90° haben, halten. Hinterkopf nicht gegen die Wand drücken." },
   splank:{ n:"Seitstütz", s:2, lo:20, hi:30, w:false, sec:true, side:true, tip:"Auf dem Unterarm, Hüfte oben halten. Pro Seite." }
 };
 const PLANS = {
+  W: { n:"Laufband 30 Min.", d:"", ex:[] },
   A: { n:"Training A", d:"Ganzkörper · ca. 40 Min.", ex:["gs","kbd","row","lat","curl","tri","plank"] },
   B: { n:"Training B", d:"Ganzkörper · ca. 40 Min.", ex:["rdl","sbd","neg","sp","hcurl","dip","lunge","splank"] },
-  N: { n:"Nacken-Schonplan", d:"Nur Beine & Rumpf · ca. 25 Min.", ex:["gsl","lunge","hip","plank"] },
+  N: { n:"Nacken-Schonplan", d:"Nur Beine, ohne Hanteln · ca. 20 Min.", ex:["bsq","blunge","gb","calf","wall"] },
+  NM:{ n:"Mini-Workout (Nacken-schonend)", d:"10 Minuten für Faul-Tage", ex:["bsq","blunge","calf"], mini:true },
   M: { n:"Mini-Workout", d:"10 Minuten für Faul-Tage", ex:["pu","gs","row"], mini:true }
 };
 const trainToday = () => S.workouts.filter(w => w.date === dayKey());
@@ -1014,11 +1021,13 @@ function vTraining(){
   if (S.sess) return vSession();
   const np = nextPlan(), wc = weekCount(), inj = !!S.inj[dayKey()], today = trainToday();
   const hist = S.workouts.slice(-8).reverse().map(w => `<div class="entry"><div class="nm"><div>${PLANS[w.type] ? PLANS[w.type].n : w.type}</div>
-    <div class="mut small">${parseKey(w.date).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})} · ${Object.values(w.sets).reduce((a,x)=>a+x.length,0)} Sätze · ${w.min} Min.</div></div>
+    <div class="mut small">${parseKey(w.date).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}${w.type === "W" ? "" : " · " + Object.values(w.sets).reduce((a,x)=>a+x.length,0) + " Sätze"} · ${w.min} Min.</div></div>
     <button class="del" data-dwo="${w.id}">✕</button></div>`).join("");
   $("#view").innerHTML = `
     <h2>Training</h2>
-    ${S.settings.neckSafe ? `<div class="banner warn">🦴 Nacken-Schonmodus ist an: nur Beine und Rumpf. Schalte ihn unten aus, wenn der Arzt grünes Licht gibt.</div>` : ""}
+    ${S.settings.neckSafe ? (dayKey() >= (S.settings.neckUntil || "9999")
+      ? `<div class="banner ok">🩺 Dein Orthopäden-Termin war am ${parseKey(S.settings.neckUntil).toLocaleDateString("de-DE")}. Grünes Licht? Dann schalte den Schonmodus unten aus.</div>`
+      : `<div class="banner warn">🦴 Nacken-Schonmodus bis zum Orthopäden-Termin${S.settings.neckUntil ? " am " + parseKey(S.settings.neckUntil).toLocaleDateString("de-DE") : ""}: nur Beine, keine Hanteln, keine Planks. Werden die Schmerzen schlimmer oder strahlen in den Arm aus, nicht bis dahin warten.</div>`) : ""}
     ${inj ? `<div class="banner bad">💉 Heute Spritzentag: kein Krafttraining, nur locker gehen.</div>` : ""}
     <div class="card"><div class="row between"><div><div class="mut small">Diese Woche</div><div class="big" style="font-size:34px">${wc}<span class="mut" style="font-size:18px"> / 3</span></div></div>
       <div style="text-align:right" class="mut small">Ziel: 3 Trainings pro Woche<br>fehlendes Training: −15 XP</div></div>${bar(wc, 3, "var(--r2)")}</div>
@@ -1029,8 +1038,9 @@ function vTraining(){
       <button class="btn full" data-start="${np}" style="padding:15px">▶︎ ${PLANS[np].n} starten</button>
     </div>
     <div class="grid2">
-      <button class="btn sec stack" data-start="M">⚡ Mini-Workout<br><span class="small mut">10 Min., für Faul-Tage</span></button>
-      <button class="btn sec stack" data-start="${np === "A" ? "B" : (np === "B" ? "A" : "A")}">🔁 ${np === "A" ? "Lieber B" : "Lieber A"}<br><span class="small mut">anderen Plan nehmen</span></button>
+      <button class="btn sec stack" data-start="${S.settings.neckSafe ? "NM" : "M"}">⚡ Mini-Workout<br><span class="small mut">10 Min., für Faul-Tage</span></button>
+      ${S.settings.neckSafe ? `<button class="btn sec stack" id="walkBtn">🚶 Laufband<br><span class="small mut">30 Min. gehen zählt auch</span></button>`
+        : `<button class="btn sec stack" data-start="${np === "A" ? "B" : "A"}">🔁 ${np === "A" ? "Lieber B" : "Lieber A"}<br><span class="small mut">anderen Plan nehmen</span></button>`}
     </div>
     <div class="card" style="margin-top:12px">
       <div class="row between"><div>🦴 Nacken-Schonmodus</div><button class="btn ${S.settings.neckSafe ? "" : "sec"}" id="neckT">${S.settings.neckSafe ? "An" : "Aus"}</button></div>
@@ -1040,6 +1050,7 @@ function vTraining(){
     <h3>Letzte Trainings</h3>
     <div class="card">${hist || `<div class="empty">Noch kein Training. Das erste bringt +50 XP und einen Erfolg.</div>`}</div>`;
   document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startSession(b.dataset.start));
+  const wb = $("#walkBtn"); if (wb) wb.onclick = () => { if (confirm("30 Minuten auf dem Laufband gegangen? Das zählt als Training.")){ S.workouts.push({ id:uid(), date:dayKey(), type:"W", sets:{}, min:30 }); toast("🚶 Laufband als Training gespeichert"); commit(); } };
   $("#neckT").onclick = () => { S.settings.neckSafe = !S.settings.neckSafe; save(); render(); };
   $("#injT").onclick = () => { const k = dayKey(); if (S.inj[k]) delete S.inj[k]; else S.inj[k] = true; save(); render(); };
   document.querySelectorAll("#restSeg button").forEach(b => b.onclick = () => { S.settings.rest = +b.dataset.r; save(); render(); });
