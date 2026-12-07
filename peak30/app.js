@@ -177,7 +177,7 @@ function go(t){
   window.scrollTo(0,0); render();
 }
 function render(){ ({ heute:vHeute, essen:vEssen, koerper:vKoerper, level:vLevel, mehr:vMehr })[tab](); }
-function openSheet(html){ $("#sheetIn").innerHTML = html; $("#sheet").classList.remove("hidden"); }
+function openSheet(html){ $("#sheetIn").innerHTML = `<button class="sheetX" id="sheetX" aria-label="Schließen">✕</button>` + html; $("#sheet").classList.remove("hidden"); $("#sheetX").onclick = closeSheet; $("#sheetIn").scrollTop = 0; }
 function closeSheet(){ stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
@@ -405,7 +405,9 @@ function addSheet(it){
   let cat = it.cat || curCat || "m";
   if (it.dish){
     let n = 1;
+    const hasRec = !!(window.P30_RECIPES && P30_RECIPES[it.name]);
     openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion</div>
+      ${hasRec ? `<button class="btn sec full" id="recBtn" style="margin-top:12px">📖 Rezept ansehen</button>` : ""}
       <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
       ${extrasHtml()}
       <label>Kategorie</label>${catSeg("cs", cat)}
@@ -414,6 +416,7 @@ function addSheet(it){
     let getEx = () => ({ kcal:0, p:0 });
     const upd = () => { const x = getEx(); $("#sumK").textContent = fmt(it.kcal*n + x.kcal); $("#sumP").textContent = `kcal · ${r0(it.p*n + x.p)} g Eiweiß`; };
     getEx = bindExtras(upd); upd();
+    if (hasRec) $("#recBtn").onclick = () => recipeSheet(it);
     document.querySelectorAll("#por button").forEach(b => b.onclick = () => {
       document.querySelectorAll("#por button").forEach(x => x.classList.remove("on")); b.classList.add("on"); n = +b.dataset.v; upd();
     });
@@ -474,6 +477,21 @@ function addSheet(it){
     }
     logEntry(Object.assign({}, it, { cat }), g, getEx(), label);
   };
+}
+
+function recipeSheet(it){
+  let r = P30_RECIPES[it.name], extra = "";
+  if (r && r.ref){ extra = r.tipp; r = P30_RECIPES[r.ref]; }
+  if (!r) return;
+  openSheet(`<h2>${esc(it.name)}</h2>
+    <div class="mut">⏱ ${esc(r.zeit||"")} · Deine Portion: ${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß</div>
+    ${extra ? `<div class="banner ok" style="margin-top:12px">${esc(extra)}</div>` : ""}
+    <h3>Zutaten (Familie)</h3><div class="card"><ul class="rlist">${r.zutaten.map(z => `<li>${esc(z)}</li>`).join("")}</ul></div>
+    <h3>So geht's</h3><div class="card"><ol class="rlist">${r.schritte.map(z => `<li>${esc(z)}</li>`).join("")}</ol></div>
+    ${r.tipp && !extra ? `<div class="banner ok">💡 ${esc(r.tipp)}</div>` : ""}
+    <div class="row" style="margin-top:12px"><button class="btn sec" id="recBack" style="flex:1">Zurück</button><button class="btn" id="recAdd" style="flex:2">Gegessen – eintragen</button></div>`);
+  $("#recBack").onclick = () => addSheet(it);
+  $("#recAdd").onclick = () => addSheet(it);
 }
 
 function quickSheet(name){

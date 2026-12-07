@@ -179,3 +179,7 @@ input,select{background:#1c1c1e;border:0;border-radius:12px}
 .leftline b{color:var(--txt);font-family:var(--num)}
 .leftline.over{color:var(--bad)}
 @media (max-width:370px){.rings,.rings svg{width:140px;height:140px}.legend .val{font-size:20px}}
+.sheet-in{position:relative}
+.sheetX{position:sticky;top:0;float:right;margin:-4px -4px 0 8px;width:34px;height:34px;border-radius:50%;border:0;background:#3a3a3c;color:#d1d1d6;font-size:16px;font-weight:700;z-index:2}
+.rlist{margin:0;padding-left:20px;line-height:1.5}
+.rlist li{margin:6px 0}

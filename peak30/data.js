@@ -202,3 +202,49 @@ window.P30_TITLES = [
   [25, "Peak-Anwärter"],
   [30, "Peak-Legende"]
 ];
+
+// Rezepte für die Familie (ca. 2 Erwachsene + 3 Kinder). "Du" = deine Portion.
+window.P30_RECIPES = {
+  "Dönerteller light (selbst, Airfryer-Hähnchen + Salat + Skyr-Soße)": {
+    zeit:"30 Min.", zutaten:["1,2 kg Hähnchenschenkel ohne Haut (oder Brust)","3 EL Dönergewürz, 2 EL Joghurt, 1 EL Öl, Salz","Fladenbrot für die Familie","Eisbergsalat, Tomaten, Gurke, Zwiebel, Paprika","Soße: 300 g Skyr, 2 Knoblauchzehen, Salz, Pfeffer, Petersilie/Minze, Spritzer Zitrone","Für Kinder optional: Ketchup, Pommes"],
+    schritte:["Fleisch in Streifen schneiden, mit Gewürz, Joghurt, Öl und Salz mischen (geht auch am Vorabend).","Im Airfryer bei 200 °C ca. 15–18 Min. garen, nach der Hälfte schütteln. Am Ende 2 Min. auf 220 °C für Röstaromen.","Skyr mit gepresstem Knoblauch, Salz, Kräutern und Zitrone verrühren.","Salat und Gemüse schneiden.","Familie: im Fladenbrot. Du: als Teller mit doppelt Fleisch und viel Salat, Fladenbrot höchstens ein Viertel."],
+    tipp:"Fleisch ist die Kalorie, nicht die Soße: Skyr-Soße darfst du großzügig nehmen." },
+  "Döner light im Fladenbrot (selbst)": { ref:"Dönerteller light (selbst, Airfryer-Hähnchen + Salat + Skyr-Soße)", tipp:"Wie der Dönerteller. Du nimmst ein Viertel Fladenbrot, ca. 200 g Fleisch, viel Salat und Skyr-Soße." },
+  "Smash Burger light + Airfryer-Pommes": {
+    zeit:"35 Min.", zutaten:["800 g Rinderhack 5 % Fett","Burgerbrötchen (für dich 1)","Light-Scheibletten","Eisbergsalat, Tomate, Gewürzgurken, rote Zwiebel","Soße: 150 g Skyr, 2 EL Ketchup, 1 TL Senf, 2 Gewürzgurken fein gehackt, Gurkenwasser, Paprikapulver","1,5 kg Kartoffeln, 1 EL Öl, Salz, Paprika"],
+    schritte:["Kartoffeln in Stifte schneiden, 10 Min. in Wasser legen, gut abtrocknen. Mit Öl und Gewürz mischen.","Pommes im Airfryer bei 200 °C ca. 20–25 Min., zwischendurch schütteln.","Hack zu 90-g-Kugeln formen. Pfanne/Optigrill sehr heiß, Kugel draufgeben und mit einem Topfboden flach drücken. Salzen, 2 Min. braten, wenden, Käse drauf, 1 Min.","Brötchen kurz anrösten. Soße verrühren.","Bauen: Brötchen, Soße, Salat, 2 Patties mit Käse, Gurke, Zwiebel, Tomate."],
+    tipp:"Du: 1 Brötchen mit 2 Patties und ca. 250 g Pommes. Ketchup zählt kaum, Mayo dagegen viel." },
+  "Butter Chicken light + 80 g Reis": {
+    zeit:"35 Min.", zutaten:["1 kg Hähnchenbrust","500 ml passierte Tomaten, 1 EL Tomatenmark","250 g Joghurt 1,5 % (oder Skyr), 1 EL Butter","1 Zwiebel, 3 Knoblauchzehen, 1 Stück Ingwer","2 EL Garam Masala, 1 TL Kurkuma, 1 TL Paprika, Prise Chili, Salz, 1 TL Zucker","Basmatireis (du: 80 g roh)"],
+    schritte:["Hähnchen würfeln, mit der Hälfte Joghurt und 1 EL Garam Masala marinieren (mind. 15 Min.).","Reis kochen.","Butter in der Pfanne, Zwiebel, Knoblauch, Ingwer anschwitzen, Gewürze und Tomatenmark kurz mitrösten.","Hähnchen dazu und rundherum anbraten.","Passierte Tomaten dazu, 15 Min. köcheln. Hitze aus, restlichen Joghurt einrühren (nicht mehr kochen, sonst flockt er)."],
+    tipp:"Für die Kinder milder: Chili weglassen. Du: doppelt Soße und Fleisch, 80 g Reis." },
+  "Curry-Reis-Chicken light": { ref:"Butter Chicken light + 80 g Reis", tipp:"Wie Butter Chicken, aber Garam Masala durch 2 EL Currypulver ersetzen, 1 Paprika mitbraten und statt Joghurt 200 ml Kokosmilch light nehmen." },
+  "Bolognese light (80 g Nudeln, doppelt Soße)": {
+    zeit:"40 Min.", zutaten:["800 g Rinderhack 5 % (oder Hähnchenhack)","2 Dosen/Packungen passierte oder stückige Tomaten (800 g)","2 EL Tomatenmark","1 Zwiebel, 2 Knoblauchzehen, 2 Karotten (fein gerieben)","Oregano, Basilikum, Salz, Pfeffer, 1 TL Zucker","Nudeln (du: 80 g roh), etwas Parmesan"],
+    schritte:["Hack ohne Öl in einer heißen Pfanne krümelig braten.","Zwiebel, Knoblauch und geriebene Karotten dazu, 3 Min. mitbraten.","Tomatenmark kurz anrösten, Tomaten dazu, würzen.","Mindestens 20 Min. leise köcheln lassen, je länger, desto besser.","Nudeln kochen. Du: 80 g Nudeln mit doppelt Soße."],
+    tipp:"Die Karotten merken die Kinder nicht, sie machen die Soße süßer und mehr Menge für wenig Kalorien." },
+  "Nudel-Schinken-Auflauf light": {
+    zeit:"45 Min.", zutaten:["500 g Nudeln (Penne/Fusilli)","300 g Putenschinken oder Kochschinken (mager), gewürfelt","4 Eier, 400 ml Milch 1,5 %","150 g Light-Reibekäse","Salz, Pfeffer, Muskat, Schnittlauch","Optional: Erbsen oder Brokkoli"],
+    schritte:["Ofen auf 200 °C vorheizen. Nudeln 2 Min. kürzer kochen als angegeben.","Eier mit Milch, Salz, Pfeffer und Muskat verquirlen.","Nudeln, Schinken (und Gemüse) in eine Auflaufform geben, Eiermilch drübergießen.","Käse drüber, 20–25 Min. backen, bis er goldbraun ist."],
+    tipp:"Eiermilch statt Sahne spart pro Portion rund 250 kcal. Du: ein Sechstel der Form plus Salat." },
+  "Currywurst (Geflügel) + Airfryer-Pommes": {
+    zeit:"30 Min.", zutaten:["8 Geflügel-Bratwürste","Soße: 300 ml Ketchup oder passierte Tomaten + 2 EL Tomatenmark, 2 EL Currypulver, 1 TL Paprika, 1 EL Honig, Prise Chili","1,5 kg Kartoffeln, 1 EL Öl, Salz"],
+    schritte:["Pommes wie beim Smash Burger im Airfryer machen.","Würste auf dem Optigrill ca. 8 Min. grillen.","Soße: alles in einem Topf verrühren und 5 Min. köcheln.","Würste schneiden, Soße drüber, Curry drauf streuen."],
+    tipp:"Du: 2 Würste und ca. 250 g Pommes, keine Mayo." },
+  "Burrito/Wraps mit magerem Hack (2 Stück)": {
+    zeit:"30 Min.", zutaten:["800 g Rinderhack 5 %","1 Dose Kidneybohnen, 1 Dose Mais","2 Paprika, 1 Zwiebel","Gewürz: 2 TL Paprika, 2 TL Kreuzkümmel, 1 TL Oregano, Chili, Salz (oder 1 Tüte Tex-Mex-Gewürz)","2 EL Tomatenmark, 100 ml Wasser","Vollkorn-Wraps, Light-Reibekäse, Salat, Tomaten, Skyr statt Sour Cream"],
+    schritte:["Hack krümelig anbraten, Zwiebel und Paprika dazu.","Gewürze und Tomatenmark kurz mitrösten, Wasser dazu.","Bohnen und Mais abgießen und unterheben, 5 Min. köcheln.","Wraps kurz in der Pfanne erwärmen. Füllen mit Hack, Salat, Tomate, etwas Käse und Skyr.","Fest einrollen. Optional auf dem Optigrill 2 Min. andrücken."],
+    tipp:"Du: 2 Wraps. Mehr Bohnen und Salat machen satt, ohne viele Kalorien." },
+  "Wrap-Pizza mit Hähnchen": {
+    zeit:"15 Min.", zutaten:["1 Wrap pro Pizza","3 EL Tomatensoße oder passierte Tomaten + Oregano","60 g Light-Mozzarella","80 g gegartes Hähnchen oder Putenschinken","Paprika, Zwiebel, Champignons nach Lust"],
+    schritte:["Ofen auf 220 °C (oder Airfryer 200 °C).","Wrap mit Soße bestreichen, belegen, Käse drüber.","Im Ofen ca. 8 Min. (Airfryer 5–6 Min.), bis der Rand knusprig ist."],
+    tipp:"Am Pizza-Abend bekommen die Kinder normale Pizza, du machst dir 1–2 Wrap-Pizzas." },
+  "Nudeln mit Tomatensoße + Geflügelwürstchen": {
+    zeit:"20 Min.", zutaten:["500 g Nudeln","1 Glas Tomatensoße oder 500 g passierte Tomaten + Gewürze","Geflügelwürstchen (du: 2)","Gurke zum Knabbern"],
+    schritte:["Nudeln kochen.","Würstchen in Scheiben schneiden und in der Soße erwärmen.","Du: 80 g Nudeln, viel Soße, 2 Würstchen, dazu eine halbe Gurke."],
+    tipp:"Das Lieblingsessen der Kinder, du isst einfach mit kleinerer Nudelmenge mit." },
+  "Meal-Prep-Box Hähnchen + Reis + Gemüse": {
+    zeit:"45 Min. für 4–5 Boxen", zutaten:["1,5 kg Hähnchenbrust","Marinade: 2 EL Öl, 2 EL Sojasoße, 1 EL Paprika, 1 TL Knoblauchpulver, Salz, Pfeffer","400 g Reis roh","Paprika, Gurke, Tomaten","5 Boxen"],
+    schritte:["Hähnchen marinieren, auf ein Blech legen, 200 °C ca. 20–22 Min. backen (Kerntemperatur 75 °C).","Reis kochen und abkühlen lassen.","Hähnchen in Scheiben schneiden.","Pro Box: ca. 200 g Hähnchen, 80 g Reis (roh gewogen ≈ 220 g gekocht), Gemüse.","Im Kühlschrank 3–4 Tage haltbar."],
+    tipp:"Die Notfall-Mahlzeit gegen „keine Lust zu kochen“ und gegen Lieferando." }
+};
