@@ -47,8 +47,10 @@ function dayKey(t){ const d = new Date((t||Date.now()) - DAY_SHIFT_H*3600e3); re
 function calKey(){ return keyOf(new Date()); }
 function parseKey(k){ const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d); }
 function addDays(k, n){ const d = parseKey(k); d.setDate(d.getDate()+n); return keyOf(d); }
-function addWater(ml){ const d = day(dayKey()); ml = Math.round(ml); if (!ml) return; d.w = Math.max(0, d.w + ml); (d.wl || (d.wl = [])).push(ml); }
-function undoWater(){ const d = day(dayKey()); const last = (d.wl && d.wl.length) ? d.wl.pop() : S.settings.glass; d.w = Math.max(0, d.w - last); }
+let viewDay = null;
+const curDay = () => viewDay || dayKey();
+function addWater(ml){ const d = day(curDay()); ml = Math.round(ml); if (!ml) return; d.w = Math.max(0, d.w + ml); (d.wl || (d.wl = [])).push(ml); }
+function undoWater(){ const d = day(curDay()); const last = (d.wl && d.wl.length) ? d.wl.pop() : S.settings.glass; d.w = Math.max(0, d.w - last); }
 function day(k){ return S.days[k] || (S.days[k] = { e:[], w:0, st:0 }); }
 function peekDay(k){ return S.days[k] || { e:[], w:0, st:0 }; }
 function baseKcal(k){ return parseKey(k).getDay() === 0 ? S.settings.kcalSun : S.settings.kcal; }
@@ -217,7 +219,7 @@ function render(){ ({ heute:vHeute, essen:vEssen, training:vTraining, koerper:vK
 function openSheet(html){ $("#sheetIn").innerHTML = `<button class="sheetX" id="sheetX" aria-label="Schließen">✕</button>` + html; $("#sheet").classList.remove("hidden"); $("#sheetX").onclick = closeSheet; $("#sheetIn").scrollTop = 0; }
 function closeSheet(){ fromFridge = false; stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
-document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => { if (b.dataset.tab === "heute") viewDay = null; go(b.dataset.tab); }));
 $("#hdrLvl").addEventListener("click", () => go("level"));
 $("#hdrMore").addEventListener("click", () => go("mehr"));
 
@@ -244,12 +246,19 @@ function bar(val, max, color){
 
 // ---------- Heute ----------
 function vHeute(){
-  const k = dayKey(), d = peekDay(k), t = totals(k), g = goalKcal(k), st = S.settings;
+  if (viewDay === dayKey()) viewDay = null;
+  const k = curDay(), d = peekDay(k), t = totals(k), g = goalKcal(k), st = S.settings;
   const left = g - t.kcal, over = left < 0;
   const now = nowHM(), close = hmToMin(st.close);
   const closed = now >= close || now < DAY_SHIFT_H*60;
   let banners = "";
-  if (closed) banners += `<div class="banner bad">🌙 Küche ist zu (ab ${esc(st.close)}). Zähne putzen, Wasser trinken, ab ins Bett.</div>`;
+  const past = !!viewDay;
+  const dayNav = `<div class="daynav"><button class="btn sec" id="dPrev">‹</button>
+    <div><div style="font-weight:700">${past ? parseKey(k).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"}) : "Heute"}</div>
+    ${past ? `<a href="#" id="dToday" class="small">zurück zu heute</a>` : `<a href="#" id="dCal" class="small">📅 Verlauf</a>`}</div>
+    <button class="btn sec" id="dNext" ${past ? "" : "disabled style='opacity:.3'"}>›</button></div>`;
+  if (past) banners += `<div class="banner warn">📅 Du bearbeitest einen vergangenen Tag. Neue Einträge landen an diesem Tag.</div>`;
+  if (past) {} else if (closed) banners += `<div class="banner bad">🌙 Küche ist zu (ab ${esc(st.close)}). Zähne putzen, Wasser trinken, ab ins Bett.</div>`;
   else if (close - now <= 60) banners += `<div class="banner warn">⏰ Küche schließt in ${close-now} Min.</div>`;
   const hr = new Date().getHours();
   if (hr >= 10 && hr < 22){
@@ -259,12 +268,12 @@ function vHeute(){
   const bk = S.stats.lastBackup ? (Date.now()-new Date(S.stats.lastBackup))/864e5 : 99;
   if (bk > 7 && Object.keys(S.days).length > 2) banners += `<div class="banner warn">💾 Zeit für ein Backup. <a href="#" id="goBk">Jetzt sichern</a></div>`;
   const yk = addDays(k, -1);
-  if (S.stats.penaltyFrom && yk >= S.stats.penaltyFrom){
+  if (!past && S.stats.penaltyFrom && yk >= S.stats.penaltyFrom){
     const pen = dayPenalty(yk);
     if (pen.length) banners += `<div class="banner bad">📉 Gestern −${sumP(pen)} XP: ${pen.map(p => p[0]).join(", ")}</div>`;
     else banners += `<div class="banner ok">🏅 Gestern alles geschafft, keine Minus-XP!</div>`;
   }
-  if (parseKey(k).getDay() === 0 && !(S.photoWeeks||{})[weekKey(calKey())]) banners += `<div class="banner warn">📸 Fotowoche: Mach heute dein Fortschrittsfoto unter „Körper“ (+20 XP).</div>`;
+  if (!past && parseKey(k).getDay() === 0 && !(S.photoWeeks||{})[weekKey(calKey())]) banners += `<div class="banner warn">📸 Fotowoche: Mach heute dein Fortschrittsfoto unter „Körper“ (+20 XP).</div>`;
   if (parseKey(k).getDay() === 0) banners += `<div class="banner ok">🍕 Sonntag = Bestelltag: heute ${fmt(st.kcalSun)} kcal.</div>`;
 
   const gs = st.glass || 320, glasses = Math.ceil(st.water/gs), filled = Math.min(glasses, Math.floor(d.w/gs));
@@ -274,6 +283,7 @@ function vHeute(){
       <div class="kc">${fmt(e.kcal)}</div><button class="del" data-del="${e.id}">✕</button></div>`).join("");
 
   $("#view").innerHTML = `
+    ${dayNav}
     ${banners}
     <div class="card summary">
       <div class="rings">${rings3([{ v:t.kcal, max:g, c:"var(--r1)" }, { v:t.p, max:st.protein, c:"var(--r2)" }, { v:d.w, max:st.water, c:"var(--r3)" }])}</div>
@@ -307,6 +317,10 @@ function vHeute(){
 
   $("#addFood").onclick = () => go("essen");
   $("#shareDay").onclick = () => shareDay(k);
+  $("#dPrev").onclick = () => { viewDay = addDays(k, -1); render(); window.scrollTo(0,0); };
+  if (past) $("#dNext").onclick = () => { viewDay = addDays(k, 1); render(); window.scrollTo(0,0); };
+  const dt = $("#dToday"); if (dt) dt.onclick = e => { e.preventDefault(); viewDay = null; render(); };
+  const dc = $("#dCal"); if (dc) dc.onclick = e => { e.preventDefault(); koerperMode = "verlauf"; go("koerper"); };
   const tg = $("#goTrain"); if (tg) tg.onclick = () => go("training");
   $("#wGlass").onclick = () => { addWater(gs); commit(); };
   $("#w500").onclick = () => { addWater(500); commit(); };
@@ -412,6 +426,7 @@ function vEssen(){
   $("#view").innerHTML = `
     ${essenSeg()}
     <h2>Essen eintragen</h2>
+    ${viewDay ? `<div class="banner warn">📅 Einträge landen am ${parseKey(viewDay).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})}. <a href="#" id="eToday">Lieber heute</a></div>` : ""}
     <div class="grid2" style="margin-bottom:12px">
       <button class="btn" id="scanBtn" style="padding:18px">📷 Scannen</button>
       <button class="btn sec" id="quickBtn" style="padding:18px">⚡ Schnell</button>
@@ -419,6 +434,7 @@ function vEssen(){
     <input id="q" type="search" placeholder="Suchen: Hähnchen, Döner, Skyr …" value="${esc(query)}" autocomplete="off">
     <div id="results" style="margin-top:12px"></div>`;
   bindEssenSeg();
+  const et = $("#eToday"); if (et) et.onclick = e => { e.preventDefault(); viewDay = null; render(); };
   $("#scanBtn").onclick = () => scanSheet();
   $("#quickBtn").onclick = () => quickSheet();
   const q = $("#q");
@@ -490,7 +506,7 @@ function logEntry(it, amount, extra, label){
   if (label) e.name += " · " + label;
   if (extra && extra.kcal){ e.kcal += extra.kcal; e.p += extra.p; e.name += " + " + extra.label; e.exK = r0(extra.kcal); e.exP = r1(extra.p); }
   e.kcal = r0(e.kcal); e.p = r1(e.p);
-  day(dayKey()).e.push(e);
+  day(curDay()).e.push(e);
   const u = S.uses[it.name] || (S.uses[it.name] = { n:0, it:null });
   u.n++; u.it = Object.assign({}, it, { src:"Favorit" }); delete u.it.barcodeNew;
   closeSheet(); toast("✓ " + it.name.slice(0, 28)); commit();
@@ -785,13 +801,109 @@ async function addPhoto(file){
 }
 
 // ---------- Körper ----------
+let koerperMode = "koerper", calMonth = null, calWeek = null;
+function koerperSeg(){ return `<div class="seg" id="kSeg" style="margin-bottom:14px"><button data-km="koerper" class="${koerperMode==="koerper"?"on":""}">Körper</button><button data-km="verlauf" class="${koerperMode==="verlauf"?"on":""}">📅 Verlauf & Woche</button></div>`; }
+function bindKSeg(){ document.querySelectorAll("#kSeg button").forEach(b => b.onclick = () => { koerperMode = b.dataset.km; window.scrollTo(0,0); render(); }); }
+function dayStatus(k){
+  const t = totals(k), g = goalKcal(k), today = dayKey();
+  if (k > today) return "future";
+  if (!t.n) return "none";
+  if (t.kcal > g + 100) return "over";
+  if (k < today && t.kcal < g * 0.5) return "low";
+  return "ok";
+}
+function mondayOf(k){ const d = parseKey(k); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return keyOf(d); }
+function weekStats(mon){
+  const today = dayKey(), ks = Array.from({ length:7 }, (_, i) => addDays(mon, i)), done = ks.filter(k => k <= today);
+  const logged = done.filter(k => totals(k).n);
+  const avg = f => logged.length ? logged.reduce((a, k) => a + f(k), 0) / logged.length : 0;
+  const stepDays = done.filter(k => peekDay(k).st > 0);
+  const sun = addDays(mon, 6);
+  const wAvg = from => { const v = Array.from({ length:7 }, (_, i) => S.weights[addDays(from, i)]).filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  const wNow = wAvg(mon), wPrev = wAvg(addDays(mon, -7));
+  return { ks, done, logged:logged.length,
+    kcal:avg(k => totals(k).kcal), p:avg(k => totals(k).p),
+    inGoal:logged.filter(k => dayStatus(k) === "ok").length,
+    pGoal:logged.filter(k => totals(k).p >= S.settings.protein).length,
+    wGoal:done.filter(k => peekDay(k).w >= S.settings.water).length,
+    steps:stepDays.length ? stepDays.reduce((a, k) => a + peekDay(k).st, 0) / stepDays.length : 0,
+    kr:done.filter(k => peekDay(k).kr).length,
+    train:S.workouts.filter(w => w.date >= mon && w.date <= sun).length,
+    wNow, wPrev };
+}
+function vVerlauf(){
+  const today = dayKey();
+  if (!calMonth) calMonth = today.slice(0, 7);
+  if (!calWeek) calWeek = mondayOf(today);
+  const [y, m] = calMonth.split("-").map(Number), first = new Date(y, m-1, 1), days = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(`<div></div>`);
+  for (let dd = 1; dd <= days; dd++){
+    const k = calMonth + "-" + pad(dd), st = dayStatus(k);
+    cells.push(`<button class="cday ${st} ${k === today ? "today" : ""} ${mondayOf(k) === calWeek ? "inweek" : ""}" data-cd="${k}"><span>${dd}</span><i></i></button>`);
+  }
+  const ws = weekStats(calWeek), sun = addDays(calWeek, 6);
+  const f1 = n => r1(n).toLocaleString("de-DE");
+  const wDiff = ws.wNow && ws.wPrev ? ws.wNow - ws.wPrev : null;
+  $("#view").innerHTML = `
+    ${koerperSeg()}
+    <div class="card">
+      <div class="row between"><button class="btn sec" id="mPrev">‹</button>
+        <div style="font-weight:700">${first.toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</div>
+        <button class="btn sec" id="mNext">›</button></div>
+      <div class="cal">${["Mo","Di","Mi","Do","Fr","Sa","So"].map(x => `<div class="mut small" style="text-align:center">${x}</div>`).join("")}${cells.join("")}</div>
+      <div class="mut small" style="margin-top:8px">🟢 im Ziel · 🔴 drüber · 🟠 unvollständig · Tag antippen zum Ansehen/Nachtragen</div>
+    </div>
+    <div class="row between" style="margin-top:6px"><button class="btn sec" id="wPrev">‹</button>
+      <h3 style="margin:0">Woche ${weekKey(calWeek).split("-W")[1]} · ${parseKey(calWeek).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})}–${parseKey(sun).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})}</h3>
+      <button class="btn sec" id="wNext" ${calWeek >= mondayOf(today) ? "disabled style='opacity:.3'" : ""}>›</button></div>
+    <div class="card wstats">
+      <div><b>${ws.logged}/${ws.done.length}</b><span>Tage eingetragen</span></div>
+      <div><b>${fmt(ws.kcal)}</b><span>Ø kcal</span></div>
+      <div><b style="color:var(--r2)">${r0(ws.p)} g</b><span>Ø Eiweiß</span></div>
+      <div><b>${ws.inGoal}</b><span>Tage im Kalorienziel</span></div>
+      <div><b>${ws.pGoal}</b><span>Tage Eiweiß geschafft</span></div>
+      <div><b style="color:var(--r3)">${ws.wGoal}</b><span>Tage Wasser geschafft</span></div>
+      <div><b>${fmt(ws.steps)}</b><span>Ø Schritte</span></div>
+      <div><b>${ws.kr}</b><span>Tage Kreatin</span></div>
+      <div><b style="color:${wDiff == null ? "var(--txt)" : wDiff <= 0 ? "var(--r2)" : "var(--bad)"}">${wDiff == null ? (ws.wNow ? f1(ws.wNow) + " kg" : "–") : (wDiff > 0 ? "+" : "") + f1(wDiff) + " kg"}</b><span>${wDiff == null ? "Gewicht Ø" : "Gewicht zur Vorwoche"}</span></div>
+    </div>
+    <button class="btn sec full" id="shareWeek">📋 Woche an Claude (für den Check-in)</button>`;
+  bindKSeg();
+  const mv = n => { const d = new Date(y, m - 1 + n, 1); calMonth = d.getFullYear() + "-" + pad(d.getMonth() + 1); render(); };
+  $("#mPrev").onclick = () => mv(-1); $("#mNext").onclick = () => mv(1);
+  $("#wPrev").onclick = () => { calWeek = addDays(calWeek, -7); calMonth = calWeek.slice(0, 7); render(); };
+  if (calWeek < mondayOf(today)) $("#wNext").onclick = () => { calWeek = addDays(calWeek, 7); calMonth = calWeek.slice(0, 7); render(); };
+  document.querySelectorAll("[data-cd]").forEach(b => b.onclick = () => { const k = b.dataset.cd; if (k > today) return;
+    if (mondayOf(k) !== calWeek){ calWeek = mondayOf(k); render(); return; }
+    viewDay = k === today ? null : k; go("heute"); });
+  $("#shareWeek").onclick = () => shareWeek(calWeek);
+}
+async function shareWeek(mon){
+  const ws = weekStats(mon), sun = addDays(mon, 6), f1 = n => r1(n).toLocaleString("de-DE");
+  const lines = ws.done.map(k => { const t = totals(k), d = peekDay(k);
+    return `- ${parseKey(k).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}: ${t.n ? fmt(t.kcal) + "/" + fmt(goalKcal(k)) + " kcal, " + r0(t.p) + " g Eiweiß" : "nichts eingetragen"}, Wasser ${fmt(d.w)} ml, ${fmt(d.st)} Schritte${S.weights[k] ? ", " + f1(S.weights[k]) + " kg" : ""}${d.kr ? ", Kreatin" : ""}`; });
+  const txt = `Peak30 – Wochen-Check-in KW ${weekKey(mon).split("-W")[1]} (${parseKey(mon).toLocaleDateString("de-DE")}–${parseKey(sun).toLocaleDateString("de-DE")})
+Ziel: ${fmt(S.settings.kcal)} kcal (So ${fmt(S.settings.kcalSun)}), ${S.settings.protein} g Eiweiß
+Eingetragen: ${ws.logged}/${ws.done.length} Tage · Ø ${fmt(ws.kcal)} kcal · Ø ${r0(ws.p)} g Eiweiß
+Im Kalorienziel: ${ws.inGoal} Tage · Eiweiß geschafft: ${ws.pGoal} · Wasser: ${ws.wGoal} · Kreatin: ${ws.kr}
+Ø Schritte: ${fmt(ws.steps)} · Trainings: ${ws.train}
+Gewicht Ø: ${ws.wNow ? f1(ws.wNow) + " kg" : "–"}${ws.wPrev ? " (Vorwoche " + f1(ws.wPrev) + " kg)" : ""}${Object.keys(S.waists).length ? " · Bauch: " + S.waists[Object.keys(S.waists).sort().pop()] + " cm" : ""}
+Tage:
+${lines.join("\n")}`;
+  try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – jetzt im Claude-Chat einfügen"); }
+  catch(e){ openSheet(`<h2>Woche kopieren</h2><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
+}
 function vKoerper(){
+  if (koerperMode === "verlauf") return vVerlauf();
   const st = S.settings, wk = Object.keys(S.weights).sort(), ck = Object.keys(S.waists).sort();
   const cur = latestAvg(), diff = cur ? cur - st.startWeight : 0;
   const toGoal = cur ? cur - st.goalWeight : st.startWeight - st.goalWeight;
   const prog = Math.max(0, Math.min(1, (st.startWeight - (cur||st.startWeight)) / Math.max(0.1, st.startWeight - st.goalWeight)));
   const today = calKey();
   $("#view").innerHTML = `
+    ${koerperSeg()}
     <h2>Körper</h2>
     <div class="grid2">
       <button class="btn" id="wAdd" style="padding:16px">⚖️ Gewicht</button>
@@ -819,6 +931,7 @@ function vKoerper(){
     <h3>Letzte Einträge</h3>
     <div class="card">${wk.slice(-10).reverse().map(k => `<div class="entry"><div class="nm">${parseKey(k).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}</div>
       <div class="kc">${String(S.weights[k]).replace(".",",")} kg</div><button class="del" data-dw="${k}">✕</button></div>`).join("") || `<div class="empty">Wieg dich morgens nach dem Klo.</div>`}</div>`;
+  bindKSeg();
   $("#wAdd").onclick = () => numberSheet("Gewicht heute (kg)", S.weights[today] || "", v => { if (v>30 && v<250){ S.weights[today] = r1(v); commit(); } });
   $("#cAdd").onclick = () => numberSheet("Bauchumfang (cm)", S.waists[today] || "", v => { if (v>40 && v<200){ S.waists[today] = r1(v); commit(); } });
   document.querySelectorAll("#poseSeg button").forEach(b => b.onclick = () => { photoPose = b.dataset.pose; document.querySelectorAll("#poseSeg button").forEach(x => x.classList.toggle("on", x === b)); });
