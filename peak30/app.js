@@ -187,6 +187,17 @@ function ring(val, max, color){
   return `<svg width="150" height="150" viewBox="0 0 150 150"><circle cx="75" cy="75" r="${R}" fill="none" stroke="var(--card2)" stroke-width="12"/>
     <circle cx="75" cy="75" r="${R}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/></svg>`;
 }
+// Drei Ringe ineinander wie bei Apple Fitness. rings: [{v, max, c}]
+function rings3(rs){
+  const S0 = 170, W = 17, gap = 3; let out = "";
+  rs.forEach((r, i) => {
+    const R = S0/2 - W/2 - i*(W+gap), C = 2*Math.PI*R, f = Math.max(0, r.max ? r.v/r.max : 0), shown = Math.min(1, f);
+    out += `<circle cx="${S0/2}" cy="${S0/2}" r="${R}" fill="none" stroke="${r.c}" stroke-opacity=".22" stroke-width="${W}"/>
+      <circle class="rg" cx="${S0/2}" cy="${S0/2}" r="${R}" fill="none" stroke="${r.c}" stroke-width="${W}" stroke-linecap="round"
+        stroke-dasharray="${C}" stroke-dashoffset="${C*(1-shown)}" style="--from:${C}"/>`;
+  });
+  return `<svg width="${S0}" height="${S0}" viewBox="0 0 ${S0} ${S0}" style="transform:rotate(-90deg)">${out}</svg>`;
+}
 function bar(val, max, color){
   const f = Math.max(0, Math.min(1, max ? val/max : 0));
   return `<div class="bar"><div style="width:${f*100}%;background:${val>max?"var(--bad)":color}"></div></div>`;
@@ -225,15 +236,15 @@ function vHeute(){
 
   $("#view").innerHTML = `
     ${banners}
-    <div class="card row">
-      <div class="ring">${ring(t.kcal, g, over?"var(--bad)":"var(--acc)")}
-        <div class="in"><div class="big" style="color:${over?"var(--bad)":"var(--txt)"}">${fmt(Math.abs(left))}</div>
-        <div class="mut small">${over?"kcal drüber":"kcal übrig"}</div></div></div>
-      <div style="flex:1">
-        <div class="mut small">Gegessen</div><div style="font-weight:800;font-size:20px">${fmt(t.kcal)} <span class="mut small">/ ${fmt(g)}</span></div>
-        <div class="mut small" style="margin-top:10px">Eiweiß ${r0(t.p)} / ${st.protein} g</div>${bar(t.p, st.protein, "var(--acc2)")}
+    <div class="card summary">
+      <div class="rings">${rings3([{ v:t.kcal, max:g, c:"var(--r1)" }, { v:t.p, max:st.protein, c:"var(--r2)" }, { v:d.w, max:st.water, c:"var(--r3)" }])}</div>
+      <div class="legend">
+        <div><div class="lab">Kalorien</div><div class="val" style="color:var(--r1)">${fmt(t.kcal)}<span>/${fmt(g)} kcal</span></div></div>
+        <div><div class="lab">Eiweiß</div><div class="val" style="color:var(--r2)">${r0(t.p)}<span>/${st.protein} g</span></div></div>
+        <div><div class="lab">Wasser</div><div class="val" style="color:var(--r3)">${fmt(d.w)}<span>/${fmt(st.water)} ml</span></div></div>
       </div>
     </div>
+    <div class="leftline ${over?"over":""}">${over ? fmt(-left) + " kcal über dem Ziel" : "Noch <b>" + fmt(left) + " kcal</b> übrig"}</div>
     <div class="grid2">
       <div class="card"><div class="mut small">🧂 Snack-Budget</div><div style="font-weight:800">${fmt(t.s)} / ${st.snack}</div>${bar(t.s, st.snack, "var(--snack)")}</div>
       <div class="card"><div class="mut small">🍫 Süß-Budget</div><div style="font-weight:800">${fmt(t.z)} / ${st.sweet}</div>${bar(t.z, st.sweet, "var(--sweet)")}</div>
