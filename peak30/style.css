@@ -183,3 +183,27 @@ input,select{background:#1c1c1e;border:0;border-radius:12px}
 .sheetX{position:sticky;top:0;float:right;margin:-4px -4px 0 8px;width:34px;height:34px;border-radius:50%;border:0;background:#3a3a3c;color:#d1d1d6;font-size:16px;font-weight:700;z-index:2}
 .rlist{margin:0;padding-left:20px;line-height:1.5}
 .rlist li{margin:6px 0}
+
+/* Training */
+.gear{background:none;border:0;color:var(--mut);padding:2px;margin-left:4px;display:flex}
+.gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lvl{cursor:pointer}
+.sets{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.setrow{display:flex;align-items:center;gap:6px;background:#2c2c2e;border-radius:12px;padding:6px 6px 6px 10px}
+.setrow.done{background:rgba(166,255,0,.14)}
+.setrow .sn{width:18px;color:var(--mut);font-weight:700;font-family:var(--num)}
+.setrow input{width:64px;flex:none;padding:8px;text-align:center;background:#3a3a3c;font-family:var(--num);font-weight:600}
+.setrow .u{color:var(--mut);font-size:12px;min-width:30px}
+.setrow .ck{margin-left:auto;width:40px;height:40px;border-radius:50%;border:2px solid #636366;background:transparent;color:#000;font-size:20px;font-weight:800;flex:none}
+.setrow.done .ck{background:var(--r2);border-color:var(--r2)}
+.hint{margin-top:8px;background:rgba(0,216,255,.12);color:#5ce8ff;border-radius:10px;padding:7px 10px;font-size:13px;font-weight:600}
+.tip{margin-top:8px;color:var(--mut);font-size:14px;line-height:1.45}
+.hidden{display:none}
+.infoBtn{width:26px;height:26px;border-radius:50%;border:0;background:#3a3a3c;color:#d1d1d6;font-weight:700;font-style:italic;font-family:Georgia,serif}
+#restBar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 78px);z-index:30;background:rgba(44,44,46,.97);backdrop-filter:blur(10px);border-radius:16px;padding:12px 14px;display:flex;align-items:center;gap:10px;font-size:16px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#restBar b{font-family:var(--num);font-size:22px;color:var(--r3)}
+#restBar button{margin-left:auto;border:0;background:#3a3a3c;color:#fff;border-radius:10px;padding:8px 10px;font-weight:600}
+#restBar button+button{margin-left:0}
+#restBar.done{background:var(--r2);color:#000;font-weight:700}
+#restBar.done button{background:rgba(0,0,0,.15);color:#000}
+.tabs button{font-size:10px}

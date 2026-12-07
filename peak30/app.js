@@ -17,7 +17,7 @@ function defaults(){
   return {
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
-               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320 },
+               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, rest:75 },
     rem:{ on:false, water:"10:00,12:00,14:00,16:00,18:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true, creatine:"10:00" },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
@@ -28,7 +28,8 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch(e){ S = defaults(); }
 const D0 = defaults();
 S.settings = Object.assign({}, D0.settings, S.settings||{});
-for (const k of ["days","weights","waists","myFoods","uses"]) S[k] = S[k] || {};
+for (const k of ["days","weights","waists","myFoods","uses","inj"]) S[k] = S[k] || {};
+S.workouts = S.workouts || [];
 S.stats = Object.assign({}, D0.stats, S.stats||{});
 S.rem = Object.assign({}, D0.rem, S.rem||{});
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast("Speichern fehlgeschlagen!"); } }
@@ -108,7 +109,16 @@ function penaltyKeys(){
   for (let k = S.stats.penaltyFrom; k <= y; k = addDays(k, 1)) out.push(k);
   return out;
 }
-function totalPenalty(){ let x = 0; for (const k of penaltyKeys()) for (const p of dayPenalty(k)) x += p[1]; return x; }
+function trainPenaltyWeeks(){
+  const out = []; if (!S.stats.trainFrom) return out;
+  let mon = parseKey(S.stats.trainFrom); mon.setDate(mon.getDate() + ((8 - (mon.getDay() || 7)) % 7 || 7)); // nächster Montag
+  const today = parseKey(dayKey());
+  while (true){ const end = new Date(mon); end.setDate(end.getDate() + 7); if (end > today) break;
+    const wk = weekKey(keyOf(mon)), n = S.workouts.filter(w => weekKey(w.date) === wk).length;
+    if (n < 3) out.push([wk, (3 - n) * 15, n]); mon = end; }
+  return out;
+}
+function totalPenalty(){ let x = 0; for (const k of penaltyKeys()) for (const p of dayPenalty(k)) x += p[1]; for (const w of trainPenaltyWeeks()) x += w[1]; return x; }
 function sumP(list){ return list.reduce((a, p) => a + p[1], 0); }
 
 const ACH = [
@@ -130,6 +140,9 @@ const ACH = [
   ["🥇","−5 kg", () => { const a = latestAvg(); return a && S.settings.startWeight - a >= 5; }],
   ["🏁","Zielgewicht", () => { const a = latestAvg(); return a && a <= S.settings.goalWeight; }],
   ["📸","Fotos 4 Wochen", () => Object.keys(S.photoWeeks||{}).length >= 4],
+  ["🏋️","Erstes Training", () => S.workouts.length >= 1],
+  ["💪","10 Trainings", () => S.workouts.length >= 10],
+  ["🗓️","3 Trainings in einer Woche", () => { const c = {}; S.workouts.forEach(w => c[weekKey(w.date)] = (c[weekKey(w.date)]||0) + 1); return Object.values(c).some(n => n >= 3); }],
   ["💾","Backup gemacht", () => !!S.stats.lastBackup],
   ["🌙","Küche zu (7 Tage)", () => (S.stats.closedDays||0) >= 7]
 ];
@@ -142,6 +155,7 @@ function totalXP(){
   x += Object.keys(S.waists).length * 15;
   x += achGot().length * 50;
   x += Object.keys(S.photoWeeks || {}).length * 20;
+  x += S.workouts.length * 50;
   x -= totalPenalty();
   return Math.max(0, x);
 }
@@ -176,11 +190,13 @@ function go(t){
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   window.scrollTo(0,0); render();
 }
-function render(){ ({ heute:vHeute, essen:vEssen, koerper:vKoerper, level:vLevel, mehr:vMehr })[tab](); }
+function render(){ ({ heute:vHeute, essen:vEssen, training:vTraining, koerper:vKoerper, level:vLevel, mehr:vMehr })[tab](); }
 function openSheet(html){ $("#sheetIn").innerHTML = `<button class="sheetX" id="sheetX" aria-label="Schließen">✕</button>` + html; $("#sheet").classList.remove("hidden"); $("#sheetX").onclick = closeSheet; $("#sheetIn").scrollTop = 0; }
 function closeSheet(){ stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
+$("#hdrLvl").addEventListener("click", () => go("level"));
+$("#hdrMore").addEventListener("click", () => go("mehr"));
 
 function ring(val, max, color){
   const R = 64, C = 2*Math.PI*R, f = Math.max(0, Math.min(1, max ? val/max : 0));
@@ -261,11 +277,13 @@ function vHeute(){
     </div>
     <div class="card row between"><div><div class="mut small">💊 Kreatin (5 g)</div><div style="font-weight:800">${d.kr ? "Genommen ✓" : "Noch nicht genommen"}</div></div>
       <button class="btn ${d.kr ? "sec" : ""}" id="krBtn">${d.kr ? "Rückgängig" : "Genommen"}</button></div>
+    ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
     <h3>Heute gegessen</h3>
     <div class="card">${entries || `<div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div>`}</div>`;
 
   $("#addFood").onclick = () => go("essen");
+  const tg = $("#goTrain"); if (tg) tg.onclick = () => go("training");
   $("#wGlass").onclick = () => { addWater(gs); commit(); };
   $("#w500").onclick = () => { addWater(500); commit(); };
   $("#wCustom").onclick = () => numberSheet("Wasser in ml", "", v => { if (v > 0 && v < 5000){ addWater(v); commit(); } });
@@ -740,7 +758,7 @@ function vLevel(){
       ${quest(d.w>=S.settings.water, "Wasser " + fmt(S.settings.water) + " ml", 20)}
       ${quest(d.st>=S.settings.steps, fmt(S.settings.steps) + " Schritte", 20)}
       ${quest(!!d.kr, "Kreatin genommen", 10)}
-      <div class="mut small" style="margin-top:8px">Bonus: Wiegen +10 · Bauch messen +15 · Wochenfoto +20 · Erfolg +50</div>
+      <div class="mut small" style="margin-top:8px">Bonus: Training +50 · Wiegen +10 · Bauch +15 · Wochenfoto +20 · Erfolg +50</div>
     </div>
     <h3>Minus-XP (wird nachts abgerechnet)</h3>
     <div class="card">
@@ -748,6 +766,7 @@ function vLevel(){
       <div class="entry"><span>🍔</span><div class="nm">Über dem Kalorienziel (+100 kcal Puffer)</div><div class="kc" style="color:var(--bad)">−20</div></div>
       <div class="entry"><span>💧</span><div class="nm">Wasserziel verpasst</div><div class="kc" style="color:var(--bad)">−10</div></div>
       <div class="entry"><span>💊</span><div class="nm">Kreatin vergessen</div><div class="kc" style="color:var(--bad)">−5</div></div>
+      <div class="entry"><span>🏋️</span><div class="nm">Pro fehlendem Training (Ziel 3/Woche)</div><div class="kc" style="color:var(--bad)">−15</div></div>
       <div class="mut small" style="margin-top:8px">Bisher insgesamt: −${fmt(totalPenalty())} XP. Dein Level kann dadurch auch sinken.</div>
     </div>
     <div class="card mut small">Die Serie reißt nur, wenn du <b>zwei Tage hintereinander</b> über dem Ziel liegst oder nichts einträgst. Ein Ausrutscher ist erlaubt.</div>
@@ -907,6 +926,156 @@ async function syncSteps(loud){
 if (STEPS){
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSteps(false); });
   setInterval(() => syncSteps(false), 5*60*1000);
+}
+
+// ---------- Training ----------
+const EX = {
+  gs:   { n:"Goblet Squat", s:3, lo:8, hi:12, w:true, tip:"Hantel senkrecht vor der Brust, Füße schulterbreit, tief runter, Knie nach außen, Rücken gerade." },
+  gsl:  { n:"Goblet Squat (leicht)", s:3, lo:10, hi:15, w:true, tip:"Leichtes Gewicht, sauber und langsam. Kopf neutral, nicht nach oben schauen." },
+  kbd:  { n:"Kurzhantel-Bankdrücken", s:3, lo:8, hi:12, w:true, tip:"Schulterblätter zusammen, Hanteln kontrolliert bis Brusthöhe, Ellbogen ca. 45° vom Körper." },
+  sbd:  { n:"Schrägbankdrücken", s:3, lo:8, hi:12, w:true, tip:"Bank auf 30–45°. Nach oben drücken, unten kurz Dehnung in der Brust spüren." },
+  row:  { n:"Einarmiges Rudern", s:3, lo:10, hi:12, w:true, side:true, tip:"Knie und Hand auf der Bank, Hantel zur Hüfte ziehen, nicht zur Schulter. Pro Arm." },
+  lat:  { n:"Seitheben", s:3, lo:12, hi:15, w:true, tip:"Leicht! Arme leicht gebeugt, bis Schulterhöhe, kein Schwung. Macht die Schultern breit." },
+  sp:   { n:"Schulterdrücken sitzend", s:3, lo:8, hi:12, w:true, tip:"Bank fast senkrecht, Rücken anlehnen, Hanteln über den Kopf drücken, nicht ins Hohlkreuz." },
+  rdl:  { n:"Rumänisches Kreuzheben", s:3, lo:8, hi:12, w:true, tip:"Rücken gerade, Hüfte nach hinten schieben, Hanteln an den Beinen entlang bis kurz unter die Knie. Leicht starten!" },
+  neg:  { n:"Klimmzug-Negative", s:3, lo:3, hi:5, w:false, tip:"Mit Hocker nach oben, dann 4–5 Sekunden langsam runterlassen. Ziel: 1 echter Klimmzug mehr." },
+  curl: { n:"Bizepscurls", s:2, lo:10, hi:12, w:true, tip:"Ellbogen bleiben am Körper, oben kurz anspannen, langsam runter." },
+  hcurl:{ n:"Hammer Curls", s:2, lo:10, hi:12, w:true, tip:"Daumen zeigen nach oben. Macht den Unterarm und die Arme dicker." },
+  tri:  { n:"Trizeps über Kopf", s:2, lo:10, hi:12, w:true, tip:"Eine Hantel mit beiden Händen hinter dem Kopf, Ellbogen zeigen nach vorne." },
+  dip:  { n:"Dips an der Bank", s:2, lo:8, hi:12, w:false, tip:"Hände hinter dir auf der Bank, Ellbogen nach hinten beugen, nicht zu tief." },
+  lunge:{ n:"Ausfallschritte", s:2, lo:8, hi:10, w:true, side:true, tip:"Großer Schritt, hinteres Knie fast zum Boden, Oberkörper aufrecht. Pro Bein." },
+  hip:  { n:"Hip Thrust (Bank)", s:3, lo:10, hi:15, w:true, tip:"Schultern an der Bank, Hantel auf der Hüfte, Po hochdrücken und oben 1 Sek. halten." },
+  pu:   { n:"Liegestütze", s:3, lo:8, hi:12, w:false, tip:"Körper wie ein Brett, Brust bis knapp über den Boden. Zu schwer? Auf den Knien." },
+  plank:{ n:"Plank", s:3, lo:30, hi:45, w:false, sec:true, tip:"Unterarme unter den Schultern, Po nicht hoch, Bauch fest. Nacken lang lassen." },
+  splank:{ n:"Seitstütz", s:2, lo:20, hi:30, w:false, sec:true, side:true, tip:"Auf dem Unterarm, Hüfte oben halten. Pro Seite." }
+};
+const PLANS = {
+  A: { n:"Training A", d:"Ganzkörper · ca. 40 Min.", ex:["gs","kbd","row","lat","curl","tri","plank"] },
+  B: { n:"Training B", d:"Ganzkörper · ca. 40 Min.", ex:["rdl","sbd","neg","sp","hcurl","dip","lunge","splank"] },
+  N: { n:"Nacken-Schonplan", d:"Nur Beine & Rumpf · ca. 25 Min.", ex:["gsl","lunge","hip","plank"] },
+  M: { n:"Mini-Workout", d:"10 Minuten für Faul-Tage", ex:["pu","gs","row"], mini:true }
+};
+const trainToday = () => S.workouts.filter(w => w.date === dayKey());
+const weekCount = () => { const wk = weekKey(dayKey()); return S.workouts.filter(w => weekKey(w.date) === wk).length; };
+function nextPlan(){
+  if (S.settings.neckSafe) return "N";
+  const last = S.workouts.slice().reverse().find(w => w.type === "A" || w.type === "B");
+  return last && last.type === "A" ? "B" : "A";
+}
+function lastSets(id){
+  for (let i = S.workouts.length - 1; i >= 0; i--){ const w = S.workouts[i]; if (w.sets && w.sets[id] && w.sets[id].length) return w.sets[id]; }
+  return null;
+}
+function upHint(id){
+  const e = EX[id], l = lastSets(id); if (!l || l.length < (PLANS.M && 1)) return "";
+  if (l.length >= e.s && l.every(x => x.r >= e.hi)) return e.w ? "⬆️ Letztes Mal alles geschafft: heute +1–2 kg" : (e.sec ? "⬆️ Heute 5–10 Sek. länger" : "⬆️ Heute 1–2 Wdh. mehr");
+  return "";
+}
+function trainCard(){
+  if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small">🏋️ Training</div><div style="font-weight:700">💉 Spritzentag: heute nur locker gehen</div></div></div>`;
+  const done = trainToday().length, wc = weekCount(), p = PLANS[nextPlan()];
+  return `<div class="card row between"><div><div class="mut small">🏋️ Training · Woche ${wc}/3</div>
+    <div style="font-weight:700">${done ? "Heute erledigt ✓" : (S.sess ? "Läuft gerade …" : "Nächstes: " + p.n)}</div></div>
+    <button class="btn ${done ? "sec" : ""}" id="goTrain">${S.sess ? "Weiter" : (done ? "Ansehen" : "Start")}</button></div>`;
+}
+let restEnd = 0, restTimer = null;
+function startRest(sec){
+  restEnd = Date.now() + sec*1000; showRest();
+  if (LN){ LN.cancel({ notifications:[{ id:300 }] }).catch(()=>{}).finally(() =>
+    LN.schedule({ notifications:[{ id:300, title:"⏱ Pause vorbei", body:"Nächster Satz!", schedule:{ at:new Date(restEnd), allowWhileIdle:true } }] }).catch(()=>{})); }
+}
+function stopRest(){ restEnd = 0; const b = $("#restBar"); if (b) b.remove(); clearInterval(restTimer); restTimer = null; if (LN) LN.cancel({ notifications:[{ id:300 }] }).catch(()=>{}); }
+function showRest(){
+  let b = $("#restBar"); if (!b){ b = document.createElement("div"); b.id = "restBar"; document.body.appendChild(b); }
+  const tick = () => { const left = Math.ceil((restEnd - Date.now())/1000);
+    if (left <= 0){ b.className = "done"; b.innerHTML = `💪 Pause vorbei, nächster Satz! <button id="rbX">OK</button>`; $("#rbX").onclick = stopRest; clearInterval(restTimer); restTimer = null; return; }
+    b.className = ""; b.innerHTML = `⏱ Pause <b>${Math.floor(left/60)}:${pad(left%60)}</b> <button id="rb15">+15 s</button><button id="rbX">Weiter</button>`;
+    $("#rb15").onclick = () => { restEnd += 15000; if (LN) startRest(Math.ceil((restEnd-Date.now())/1000)); tick(); };
+    $("#rbX").onclick = stopRest; };
+  tick(); clearInterval(restTimer); restTimer = setInterval(tick, 500);
+}
+function startSession(type){
+  if (S.inj[dayKey()] && !confirm("Heute ist Spritzentag. Wirklich trainieren? Empfohlen ist nur lockeres Gehen.")) return;
+  const pl = PLANS[type], data = {};
+  for (const id of pl.ex){ const e = EX[id], l = lastSets(id) || [];
+    const sets = pl.mini ? 3 : e.s;
+    data[id] = Array.from({ length:sets }, (_, i) => ({ w: e.w ? ((l[i] || l[l.length-1] || {}).w || "") : "", r: (l[i] || {}).r || (pl.mini ? (id === "gs" ? 15 : 10) : e.lo), done:false })); }
+  S.sess = { type, start:Date.now(), data }; save(); render(); window.scrollTo(0,0);
+}
+function finishSession(){
+  const ss = S.sess, sets = {}; let n = 0;
+  for (const [id, arr] of Object.entries(ss.data)){ const d = arr.filter(x => x.done).map(x => ({ w:parseFloat(String(x.w).replace(",", ".")) || 0, r:parseFloat(x.r) || 0 })); if (d.length){ sets[id] = d; n += d.length; } }
+  if (!n){ if (confirm("Noch kein Satz abgehakt. Training verwerfen?")){ S.sess = null; stopRest(); commit(); } return; }
+  S.workouts.push({ id:uid(), date:dayKey(), type:ss.type, sets, min:Math.round((Date.now() - ss.start)/60000) });
+  S.sess = null; stopRest(); toast("💪 Training gespeichert"); commit();
+}
+function vTraining(){
+  if (!S.stats.trainFrom){ S.stats.trainFrom = dayKey(); save(); }
+  if (S.sess) return vSession();
+  const np = nextPlan(), wc = weekCount(), inj = !!S.inj[dayKey()], today = trainToday();
+  const hist = S.workouts.slice(-8).reverse().map(w => `<div class="entry"><div class="nm"><div>${PLANS[w.type] ? PLANS[w.type].n : w.type}</div>
+    <div class="mut small">${parseKey(w.date).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})} · ${Object.values(w.sets).reduce((a,x)=>a+x.length,0)} Sätze · ${w.min} Min.</div></div>
+    <button class="del" data-dwo="${w.id}">✕</button></div>`).join("");
+  $("#view").innerHTML = `
+    <h2>Training</h2>
+    ${S.settings.neckSafe ? `<div class="banner warn">🦴 Nacken-Schonmodus ist an: nur Beine und Rumpf. Schalte ihn unten aus, wenn der Arzt grünes Licht gibt.</div>` : ""}
+    ${inj ? `<div class="banner bad">💉 Heute Spritzentag: kein Krafttraining, nur locker gehen.</div>` : ""}
+    <div class="card"><div class="row between"><div><div class="mut small">Diese Woche</div><div class="big" style="font-size:34px">${wc}<span class="mut" style="font-size:18px"> / 3</span></div></div>
+      <div style="text-align:right" class="mut small">Ziel: 3 Trainings pro Woche<br>fehlendes Training: −15 XP</div></div>${bar(wc, 3, "var(--r2)")}</div>
+    <div class="card">
+      <div class="mut small">${today.length ? "Heute schon trainiert ✓" : "Heute dran"}</div>
+      <div style="font-size:22px;font-weight:700;margin:2px 0">${PLANS[np].n}</div>
+      <div class="mut small" style="margin-bottom:12px">${PLANS[np].d} · ${PLANS[np].ex.map(id => EX[id].n).join(", ")}</div>
+      <button class="btn full" data-start="${np}" style="padding:15px">▶︎ ${PLANS[np].n} starten</button>
+    </div>
+    <div class="grid2">
+      <button class="btn sec stack" data-start="M">⚡ Mini-Workout<br><span class="small mut">10 Min., für Faul-Tage</span></button>
+      <button class="btn sec stack" data-start="${np === "A" ? "B" : (np === "B" ? "A" : "A")}">🔁 ${np === "A" ? "Lieber B" : "Lieber A"}<br><span class="small mut">anderen Plan nehmen</span></button>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="row between"><div>🦴 Nacken-Schonmodus</div><button class="btn ${S.settings.neckSafe ? "" : "sec"}" id="neckT">${S.settings.neckSafe ? "An" : "Aus"}</button></div>
+      <div class="row between" style="margin-top:10px"><div>💉 Heute Spritze bekommen</div><button class="btn ${inj ? "" : "sec"}" id="injT">${inj ? "Ja" : "Nein"}</button></div>
+      <div class="row between" style="margin-top:10px"><div>⏱ Satzpause</div><div class="seg" id="restSeg" style="margin:0">${[60,75,90,120].map(v => `<button data-r="${v}" class="${(S.settings.rest||75)===v?"on":""}">${v}s</button>`).join("")}</div></div>
+    </div>
+    <h3>Letzte Trainings</h3>
+    <div class="card">${hist || `<div class="empty">Noch kein Training. Das erste bringt +50 XP und einen Erfolg.</div>`}</div>`;
+  document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startSession(b.dataset.start));
+  $("#neckT").onclick = () => { S.settings.neckSafe = !S.settings.neckSafe; save(); render(); };
+  $("#injT").onclick = () => { const k = dayKey(); if (S.inj[k]) delete S.inj[k]; else S.inj[k] = true; save(); render(); };
+  document.querySelectorAll("#restSeg button").forEach(b => b.onclick = () => { S.settings.rest = +b.dataset.r; save(); render(); });
+  document.querySelectorAll("[data-dwo]").forEach(b => b.onclick = () => { if (confirm("Training löschen?")){ S.workouts = S.workouts.filter(w => w.id !== b.dataset.dwo); commit(); } });
+}
+function vSession(){
+  const ss = S.sess, pl = PLANS[ss.type];
+  const total = Object.values(ss.data).reduce((a, x) => a + x.length, 0), done = Object.values(ss.data).reduce((a, x) => a + x.filter(y => y.done).length, 0);
+  $("#view").innerHTML = `
+    <div class="row between"><h2 style="margin-bottom:4px">${pl.n}</h2><div class="mut small">${Math.round((Date.now()-ss.start)/60000)} Min.</div></div>
+    <div class="mut small" style="margin:0 2px 8px">${done} von ${total} Sätzen</div>${bar(done, total, "var(--r2)")}
+    <div style="height:12px"></div>
+    ${pl.ex.map(id => { const e = EX[id], h = upHint(id), l = lastSets(id);
+      return `<div class="card">
+        <div class="row between"><div style="font-weight:700;font-size:18px">${e.n}</div><button class="infoBtn" data-tip="${id}">i</button></div>
+        <div class="mut small">${pl.mini ? "3 Runden" : e.s + " Sätze"} · ${e.lo}–${e.hi} ${e.sec ? "Sek." : "Wdh."}${e.side ? " pro Seite" : ""}${l ? " · letztes Mal: " + l.map(x => (e.w ? String(x.w).replace(".", ",") + "×" : "") + x.r).join(", ") : ""}</div>
+        ${h ? `<div class="hint">${h}</div>` : ""}
+        <div class="tip hidden" id="tip_${id}">${esc(e.tip)}</div>
+        <div class="sets">${ss.data[id].map((x, i) => `<div class="setrow ${x.done ? "done" : ""}">
+          <span class="sn">${i+1}</span>
+          ${e.w ? `<input type="number" inputmode="decimal" data-w="${id}:${i}" value="${esc(x.w)}" placeholder="kg"><span class="u">kg</span>` : `<span class="u" style="flex:1">Körpergewicht</span>`}
+          <input type="number" inputmode="numeric" data-r="${id}:${i}" value="${esc(x.r)}"><span class="u">${e.sec ? "Sek." : "Wdh."}</span>
+          <button class="ck" data-ck="${id}:${i}">${x.done ? "✓" : ""}</button></div>`).join("")}</div>
+      </div>`; }).join("")}
+    <button class="btn full" id="finish" style="padding:16px;font-size:17px">✅ Training beenden</button>
+    <button class="btn sec full" id="abort" style="margin-top:8px">Abbrechen</button>`;
+  const upd = (sel, key) => document.querySelectorAll(sel).forEach(inp => inp.oninput = () => { const [id, i] = inp.dataset[key].split(":"); ss.data[id][+i][key] = inp.value; save(); });
+  upd("[data-w]", "w"); upd("[data-r]", "r");
+  document.querySelectorAll("[data-ck]").forEach(b => b.onclick = () => {
+    const [id, i] = b.dataset.ck.split(":"), x = ss.data[id][+i]; x.done = !x.done;
+    if (x.done && EX[id].w && x.w !== "") for (let j = +i + 1; j < ss.data[id].length; j++) if (!ss.data[id][j].done && !ss.data[id][j].w) ss.data[id][j].w = x.w;
+    save(); if (x.done) startRest(S.settings.rest || 75); const y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+  document.querySelectorAll("[data-tip]").forEach(b => b.onclick = () => $("#tip_" + b.dataset.tip).classList.toggle("hidden"));
+  $("#finish").onclick = finishSession;
+  $("#abort").onclick = () => { if (confirm("Training abbrechen? Die Sätze gehen verloren.")){ S.sess = null; stopRest(); save(); render(); } };
 }
 
 // ---------- Start ----------
