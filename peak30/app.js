@@ -4,8 +4,10 @@
 "use strict";
 
 const KEY = "peak30-v1";
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
 const DAY_SHIFT_H = 4; // Tageswechsel um 4 Uhr nachts
-const SCAN_LIB = "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
+const SCAN_LIB = NATIVE ? "lib/html5-qrcode.min.js" : "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
 const CAT = { m:{n:"Mahlzeit",c:"var(--acc2)"}, s:{n:"Snack",c:"var(--snack)"}, z:{n:"Süßes",c:"var(--sweet)"} };
 
 // ---------- Speicher ----------
@@ -14,6 +16,7 @@ function defaults(){
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
                close:"23:00", birthday:"", startWeight:83, goalWeight:76 },
+    rem:{ on:false, water:"11:00,14:00,17:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
     xpSeen:0, lvlSeen:1
@@ -25,6 +28,7 @@ const D0 = defaults();
 S.settings = Object.assign({}, D0.settings, S.settings||{});
 for (const k of ["days","weights","waists","myFoods","uses"]) S[k] = S[k] || {};
 S.stats = Object.assign({}, D0.stats, S.stats||{});
+S.rem = Object.assign({}, D0.rem, S.rem||{});
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast("Speichern fehlgeschlagen!"); } }
 
 // ---------- Helfer ----------
@@ -558,7 +562,15 @@ function vMehr(){
         3. „URL öffnen“: <code style="word-break:break-all">${esc(base)}?steps=</code> + Ergebnis<br>
         Den Kurzbefehl auf den Homescreen legen oder als Automation abends laufen lassen.</div>
     </div>
-    <div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen über die Erinnerungen-App deines iPhones. Echte Push-Nachrichten direkt aus Peak30 kommen in einer späteren Version.</div>
+    ${NATIVE ? `<div class="card">
+      <div class="row between"><div style="font-weight:800">🔔 Erinnerungen</div>
+        <button class="btn ${S.rem.on?"":"sec"}" id="remOn">${S.rem.on?"An":"Aus"}</button></div>
+      <label>💧 Wasser um (Uhrzeiten, mit Komma)</label><input id="r_water" value="${esc(S.rem.water)}" placeholder="11:00,14:00,17:00,20:00">
+      <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(S.rem.weigh)}">
+      <div class="seg"><button id="r_close" class="${S.rem.closeWarn?"on":""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${S.rem.sundayWaist?"on":""}">📏 Bauch (So)</button></div>
+      <button class="btn full" id="remSave" style="margin-top:8px">Erinnerungen speichern</button>
+      <div class="mut small" style="margin-top:8px">Bei der Wasser-Erinnerung kannst du direkt „+500 ml“ antippen, ohne die App zu öffnen.</div>
+    </div>` : `<div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen in der Web-Version über die Erinnerungen-App deines iPhones. In der iPhone-App kommen sie direkt aus Peak30.</div>`}
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
   $("#setSave").onclick = () => {
@@ -569,6 +581,16 @@ function vMehr(){
     }
     toast("Gespeichert"); commit();
   };
+  if (NATIVE){
+    $("#remOn").onclick = async () => { S.rem.on = !S.rem.on; save(); await scheduleReminders(true); render(); };
+    $("#r_close").onclick = e => e.target.classList.toggle("on");
+    $("#r_waist").onclick = e => e.target.classList.toggle("on");
+    $("#remSave").onclick = async () => {
+      S.rem.water = $("#r_water").value; S.rem.weigh = $("#r_weigh").value;
+      S.rem.closeWarn = $("#r_close").classList.contains("on"); S.rem.sundayWaist = $("#r_waist").classList.contains("on");
+      S.rem.on = true; save(); await scheduleReminders(true); render();
+    };
+  }
   $("#bkOut").onclick = backupOut;
   $("#bkIn").onclick = () => $("#bkFile").click();
   $("#bkFile").onchange = e => {
@@ -593,6 +615,44 @@ async function backupOut(){
   commit();
 }
 
+// ---------- Erinnerungen (nur iPhone-App) ----------
+function parseTimes(s){
+  return String(s||"").split(/[,;\s]+/).map(t => t.trim()).filter(t => /^\d{1,2}:\d{2}$/.test(t))
+    .map(t => { const [h,m] = t.split(":").map(Number); return { h, m }; }).filter(t => t.h < 24 && t.m < 60);
+}
+async function scheduleReminders(loud){
+  if (!LN) return;
+  try {
+    const pend = await LN.getPending();
+    if (pend.notifications && pend.notifications.length) await LN.cancel({ notifications:pend.notifications.map(n => ({ id:n.id })) });
+    if (!S.rem.on){ if (loud) toast("Erinnerungen aus"); return; }
+    let perm = await LN.checkPermissions();
+    if (perm.display !== "granted") perm = await LN.requestPermissions();
+    if (perm.display !== "granted"){ toast("Mitteilungen in den iPhone-Einstellungen erlauben"); return; }
+    await LN.registerActionTypes({ types:[{ id:"WATER", actions:[{ id:"w500", title:"+500 ml getrunken" }, { id:"w250", title:"+250 ml" }] }] });
+    const list = []; let id = 100;
+    for (const t of parseTimes(S.rem.water)) list.push({ id:id++, title:"💧 Zeit für Wasser", body:"Ein großes Glas jetzt. Tipp „+500 ml“, dann ist es eingetragen.",
+      actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ on:{ hour:t.h, minute:t.m }, allowWhileIdle:true } });
+    if (S.rem.closeWarn){
+      const c = hmToMin(S.settings.close) - 15, h = Math.floor(((c%1440)+1440)%1440/60), m = ((c%60)+60)%60;
+      list.push({ id:200, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ on:{ hour:h, minute:m }, allowWhileIdle:true } });
+    }
+    const w = parseTimes(S.rem.weigh)[0];
+    if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
+    if (S.rem.sundayWaist) list.push({ id:202, title:"📏 Sonntag: Bauch messen", body:"Maßband auf Nabelhöhe. +15 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
+    if (list.length) await LN.schedule({ notifications:list });
+    if (loud) toast("🔔 " + list.length + " Erinnerungen aktiv");
+  } catch(e){ if (loud) toast("Erinnerungen fehlgeschlagen: " + (e && e.message || e)); }
+}
+if (LN){
+  LN.addListener("localNotificationActionPerformed", a => {
+    const ex = (a.notification && a.notification.extra) || {};
+    if (ex.type === "water" && (a.actionId === "w500" || a.actionId === "w250")){
+      day(dayKey()).w += a.actionId === "w500" ? 500 : 250; commit();
+    } else if (ex.type === "weigh" || ex.type === "waist") go("koerper");
+  });
+}
+
 // ---------- Start ----------
 (function urlParams(){
   const p = new URLSearchParams(location.search); let msg = "";
@@ -611,5 +671,6 @@ async function backupOut(){
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (NATIVE) scheduleReminders(false);
+else if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
