@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Peak30</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Peak30">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="lvl" id="hdrLvl">Lv 1</div>
+  <div class="xpbar"><div id="hdrXp"></div></div>
+  <div class="streak" id="hdrStreak">🔥 0</div>
+</header>
+
+<main id="view"></main>
+
+<nav class="tabs">
+  <button data-tab="heute" class="on"><span>🏠</span>Heute</button>
+  <button data-tab="essen"><span>➕</span>Essen</button>
+  <button data-tab="koerper"><span>📉</span>Körper</button>
+  <button data-tab="level"><span>🏆</span>Level</button>
+  <button data-tab="mehr"><span>⚙️</span>Mehr</button>
+</nav>
+
+<div id="sheet" class="sheet hidden"><div class="sheet-in" id="sheetIn"></div></div>
+<div id="toasts"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
