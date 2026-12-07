@@ -28,7 +28,7 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch(e){ S = defaults(); }
 const D0 = defaults();
 S.settings = Object.assign({}, D0.settings, S.settings||{});
-for (const k of ["days","weights","waists","myFoods","uses","inj","fridge","offers"]) S[k] = S[k] || {};
+for (const k of ["days","weights","waists","myFoods","uses","inj","fridge","offers","units","lastAmt"]) S[k] = S[k] || {};
 S.shop = S.shop || [];
 S.workouts = S.workouts || [];
 S.stats = Object.assign({}, D0.stats, S.stats||{});
@@ -513,10 +513,11 @@ function addSheet(it){
   // Stück-Definition: gespeichert > Basis-Portion > Schätzung
   const generic = !it.portion || /^(Portion|Packung)$/.test(it.portion);
   const guess = generic ? guessUnit(it) : null;
-  let unitName = it.unitName || (guess ? guess.name : (it.portion || "Stück"));
-  let unitG = it.unitG || (guess ? guess.g : (it.portionG || 100));
-  let mode = (it.unitName || guess || !generic) ? "unit" : "g";
-  let n = 1;
+  const saved = S.units[it.name] || {}, last = S.lastAmt[it.name] || {};
+  let unitName = saved.unitName || it.unitName || (guess ? guess.name : (it.portion || "Stück"));
+  let unitG = saved.unitG || it.unitG || (guess ? guess.g : (it.portionG || 100));
+  let mode = last.mode || ((saved.unitName || it.unitName || guess || !generic) ? "unit" : "g");
+  let n = last.n || 1;
   openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal100)} kcal · ${r1(it.p100)} g Eiweiß pro 100 g</div>
     <div class="seg" id="modeSeg"><button data-m="unit">Stück / Scheiben</button><button data-m="g">Gramm</button></div>
     <div id="unitBox">
@@ -526,9 +527,9 @@ function addSheet(it){
         <button class="btn sec" id="nPlus" style="width:56px;font-size:22px">+</button></div>
       <div class="grid2"><div><label>Einheit</label><input id="uName" value="${esc(unitName)}"></div>
         <div><label>Gramm pro Stück</label><input id="uG" type="number" inputmode="decimal" value="${unitG}"></div></div>
-      <div class="mut small" style="margin-top:6px">Wird für dieses Produkt gespeichert. Steht das Gewicht pro Scheibe auf der Packung, trag es hier ein.</div>
+      <div class="mut small" style="margin-top:6px">Wird gespeichert, auch die Anzahl. Einmal wiegen, nie wieder. Z. B. „Scheibe“ und 15 g bei Tomate.</div>
     </div>
-    <div id="gBox"><label>Menge in Gramm</label><input id="gIn" type="number" inputmode="decimal" value="${it.portionG || 100}">
+    <div id="gBox"><label>Menge in Gramm</label><input id="gIn" type="number" inputmode="decimal" value="${last.g || it.portionG || 100}">
       <div class="seg" id="gq"><button data-g="50">50 g</button><button data-g="100">100 g</button><button data-g="150">150 g</button><button data-g="200">200 g</button></div></div>
     ${extrasHtml()}
     <label>Kategorie</label>${catSeg("cs", cat)}
@@ -559,8 +560,10 @@ function addSheet(it){
       const uName = un.value.trim() || "Stück", uGr = parseFloat(String(ug.value).replace(",", ".")) || unitG;
       label = String(n).replace(".", ",") + " " + uName;
       it = Object.assign({}, it, { unitName:uName, unitG:uGr });
+      S.units[it.name] = { unitName:uName, unitG:uGr };
       if (it.barcode && S.myFoods["b"+it.barcode]) Object.assign(S.myFoods["b"+it.barcode], { unitName:uName, unitG:uGr });
     }
+    S.lastAmt[it.name] = mode === "unit" ? { mode, n } : { mode, g };
     logEntry(Object.assign({}, it, { cat }), g, getEx(), label);
   };
 }
