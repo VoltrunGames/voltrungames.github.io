@@ -43,6 +43,8 @@ window.P30_FOODS = [
   ["Scheibletten-Käse", 260, 13, "Scheibe", 20, "m"],
   ["Feta", 270, 17, "Portion", 50, "m"],
   ["Butter", 740, 0.7, "TL", 5, "m"],
+  ["Margarine (Rama)", 530, 0.2, "Portion", 10, "m"],
+  ["Halbfettmargarine (Rama leicht)", 360, 0.2, "Portion", 10, "m"],
   ["Frischkäse light", 120, 9, "EL", 20, "m"],
   ["Kochsahne 15 %", 165, 3, "EL", 15, "m"],
   ["Schlagsahne 30 %", 290, 2.4, "Becher", 200, "m"],

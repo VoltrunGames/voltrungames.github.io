@@ -339,15 +339,55 @@ function bindSeg(id, cb){
   });
 }
 
-function logEntry(it, amount){
+// Extras zum Draufschmieren/Dazugeben: [Name, kcal, Eiweiß]
+const EXTRAS = [
+  ["Rama dünn (5 g)", 27, 0], ["Rama normal (10 g)", 53, 0], ["Butter (10 g)", 74, 0],
+  ["Frischkäse (20 g)", 50, 1.2], ["Frischkäse light (20 g)", 24, 1.8], ["Nutella (15 g)", 81, 1],
+  ["Marmelade (20 g)", 50, 0], ["Honig (10 g)", 31, 0], ["Käsescheibe (25 g)", 90, 6],
+  ["Ketchup (15 g)", 16, 0], ["Mayo (15 g)", 102, 0], ["Burgersoße (15 g)", 50, 0],
+  ["Skyr-Dip (50 g)", 35, 5], ["Öl (1 TL)", 45, 0]
+];
+function extrasHtml(){
+  return `<label>Extras (tippen = +1, lange drücken = weg)</label>
+    <div class="extras" id="exBox">${EXTRAS.map((x,i) => `<button data-ex="${i}">${esc(x[0])}<b></b></button>`).join("")}</div>`;
+}
+function bindExtras(onChange){
+  const cnt = {};
+  document.querySelectorAll("#exBox button").forEach(b => {
+    const i = +b.dataset.ex, show = () => { b.classList.toggle("on", !!cnt[i]); b.querySelector("b").textContent = cnt[i] ? " ×" + cnt[i] : ""; onChange(); };
+    let t = null, long = false;
+    b.addEventListener("touchstart", () => { long = false; t = setTimeout(() => { long = true; cnt[i] = 0; show(); }, 550); }, { passive:true });
+    b.addEventListener("touchend", () => clearTimeout(t));
+    b.addEventListener("contextmenu", e => { e.preventDefault(); cnt[i] = 0; show(); });
+    b.onclick = () => { if (long){ long = false; return; } cnt[i] = (cnt[i]||0) + 1; show(); };
+  });
+  return () => { let k = 0, p = 0; const lab = [];
+    for (const [i, n] of Object.entries(cnt)) if (n){ const x = EXTRAS[i]; k += x[1]*n; p += x[2]*n; lab.push(x[0].replace(/ \(.*\)/, "") + (n > 1 ? " ×" + n : "")); }
+    return { kcal:k, p, label:lab.join(", ") }; };
+}
+
+function logEntry(it, amount, extra, label){
   const e = { id:uid(), name:it.name, cat:it.cat||curCat||"m", t:new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) };
   if (it.dish){ e.kcal = it.kcal*amount; e.p = it.p*amount; e.portions = amount; }
   else { e.kcal = it.kcal100*amount/100; e.p = it.p100*amount/100; e.g = amount; }
+  if (label) e.name += " · " + label;
+  if (extra && extra.kcal){ e.kcal += extra.kcal; e.p += extra.p; e.name += " + " + extra.label; }
   e.kcal = r0(e.kcal); e.p = r1(e.p);
   day(dayKey()).e.push(e);
   const u = S.uses[it.name] || (S.uses[it.name] = { n:0, it:null });
   u.n++; u.it = Object.assign({}, it, { src:"Favorit" }); delete u.it.barcodeNew;
   closeSheet(); toast("✓ " + it.name.slice(0, 28)); commit();
+}
+
+// Typische Stückgewichte, wenn ein gescanntes Produkt keine Angabe hat
+function guessUnit(it){
+  const n = norm(it.name);
+  const g = [[/salami|chorizo|pfefferbeisser/, "Scheibe", 10], [/schinken|aufschnitt|putenbrust|hahnchenbrust.*scheib|mortadella|lyoner|fleischwurst/, "Scheibe", 20],
+    [/scheiblette|kase|gouda|edamer|cheddar|butterkase|tilsiter/, "Scheibe", 25], [/toast/, "Scheibe", 25], [/brot\b|vollkornbrot|mischbrot/, "Scheibe", 50],
+    [/brotchen|semmel|schrippe|aufback/, "Brötchen", 60], [/wiener|wurstchen|frankfurter/, "Würstchen", 50], [/ei\b|eier/, "Ei", 58],
+    [/riegel|bar\b/, "Riegel", 50], [/keks|cookie/, "Keks", 10], [/wrap|tortilla/, "Wrap", 62], [/nugget/, "Nugget", 18]];
+  for (const [re, name, gr] of g) if (re.test(n)) return { name, g:gr };
+  return null;
 }
 
 function addSheet(it){
@@ -356,33 +396,73 @@ function addSheet(it){
     let n = 1;
     openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion</div>
       <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
+      ${extrasHtml()}
       <label>Kategorie</label>${catSeg("cs", cat)}
-      <div class="card" style="margin-top:12px"><div class="big" id="sumK">${fmt(it.kcal)}</div><div class="mut" id="sumP">kcal · ${r0(it.p)} g Eiweiß</div></div>
+      <div class="card" style="margin-top:12px"><div class="big" id="sumK"></div><div class="mut" id="sumP"></div></div>
       <button class="btn full" id="addOk">Hinzufügen</button>`);
+    let getEx = () => ({ kcal:0, p:0 });
+    const upd = () => { const x = getEx(); $("#sumK").textContent = fmt(it.kcal*n + x.kcal); $("#sumP").textContent = `kcal · ${r0(it.p*n + x.p)} g Eiweiß`; };
+    getEx = bindExtras(upd); upd();
     document.querySelectorAll("#por button").forEach(b => b.onclick = () => {
-      document.querySelectorAll("#por button").forEach(x => x.classList.remove("on")); b.classList.add("on"); n = +b.dataset.v;
-      $("#sumK").textContent = fmt(it.kcal*n); $("#sumP").textContent = `kcal · ${r0(it.p*n)} g Eiweiß`;
+      document.querySelectorAll("#por button").forEach(x => x.classList.remove("on")); b.classList.add("on"); n = +b.dataset.v; upd();
     });
     bindSeg("cs", c => cat = c);
-    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat }), n);
+    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat }), n, getEx());
     return;
   }
-  const pg = it.portionG || 100;
+  // Stück-Definition: gespeichert > Basis-Portion > Schätzung
+  const generic = !it.portion || /^(Portion|Packung)$/.test(it.portion);
+  const guess = generic ? guessUnit(it) : null;
+  let unitName = it.unitName || (guess ? guess.name : (it.portion || "Stück"));
+  let unitG = it.unitG || (guess ? guess.g : (it.portionG || 100));
+  let mode = (it.unitName || guess || !generic) ? "unit" : "g";
+  let n = 1;
   openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal100)} kcal · ${r1(it.p100)} g Eiweiß pro 100 g</div>
-    <label>Menge in Gramm</label><input id="gIn" type="number" inputmode="decimal" value="${pg}">
-    <div class="seg" id="gq">
-      <button data-g="${pg}">1 ${esc(it.portion||"Portion")}</button><button data-g="${pg*2}">2×</button>
-      <button data-g="50">50 g</button><button data-g="100">100 g</button><button data-g="200">200 g</button></div>
+    <div class="seg" id="modeSeg"><button data-m="unit">Stück / Scheiben</button><button data-m="g">Gramm</button></div>
+    <div id="unitBox">
+      <div class="row" style="justify-content:center;gap:18px;margin:8px 0">
+        <button class="btn sec" id="nMinus" style="width:56px;font-size:22px">−</button>
+        <div style="text-align:center;min-width:90px"><div class="big" id="nVal">1</div><div class="mut small" id="nLab"></div></div>
+        <button class="btn sec" id="nPlus" style="width:56px;font-size:22px">+</button></div>
+      <div class="grid2"><div><label>Einheit</label><input id="uName" value="${esc(unitName)}"></div>
+        <div><label>Gramm pro Stück</label><input id="uG" type="number" inputmode="decimal" value="${unitG}"></div></div>
+      <div class="mut small" style="margin-top:6px">Wird für dieses Produkt gespeichert. Steht das Gewicht pro Scheibe auf der Packung, trag es hier ein.</div>
+    </div>
+    <div id="gBox"><label>Menge in Gramm</label><input id="gIn" type="number" inputmode="decimal" value="${it.portionG || 100}">
+      <div class="seg" id="gq"><button data-g="50">50 g</button><button data-g="100">100 g</button><button data-g="150">150 g</button><button data-g="200">200 g</button></div></div>
+    ${extrasHtml()}
     <label>Kategorie</label>${catSeg("cs", cat)}
     <div class="card" style="margin-top:12px"><div class="big" id="sumK"></div><div class="mut" id="sumP"></div></div>
     <button class="btn full" id="addOk">Hinzufügen</button>`);
-  const gi = $("#gIn");
-  const upd = () => { const g = parseFloat(String(gi.value).replace(",", ".")) || 0;
-    $("#sumK").textContent = fmt(it.kcal100*g/100); $("#sumP").textContent = `kcal · ${r1(it.p100*g/100)} g Eiweiß`; };
-  gi.oninput = upd; upd();
+  const gi = $("#gIn"), un = $("#uName"), ug = $("#uG");
+  let getEx = () => ({ kcal:0, p:0 });
+  const grams = () => mode === "unit" ? n * (parseFloat(String(ug.value).replace(",", ".")) || 0) : (parseFloat(String(gi.value).replace(",", ".")) || 0);
+  const upd = () => {
+    $("#unitBox").style.display = mode === "unit" ? "" : "none"; $("#gBox").style.display = mode === "g" ? "" : "none";
+    document.querySelectorAll("#modeSeg button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+    $("#nVal").textContent = String(n).replace(".", ","); $("#nLab").textContent = (un.value || "Stück") + " · " + fmt(grams()) + " g";
+    const g = grams(), x = getEx();
+    $("#sumK").textContent = fmt(it.kcal100*g/100 + x.kcal); $("#sumP").textContent = `kcal · ${r1(it.p100*g/100 + x.p)} g Eiweiß`;
+  };
+  getEx = bindExtras(upd);
+  document.querySelectorAll("#modeSeg button").forEach(b => b.onclick = () => { mode = b.dataset.m; upd(); });
+  $("#nMinus").onclick = () => { n = Math.max(0.5, n - (n <= 1 ? 0.5 : 1)); upd(); };
+  $("#nPlus").onclick = () => { n = n < 1 ? 1 : n + 1; upd(); };
+  gi.oninput = upd; un.oninput = upd; ug.oninput = upd;
   document.querySelectorAll("#gq button").forEach(b => b.onclick = () => { gi.value = b.dataset.g; upd(); });
   bindSeg("cs", c => cat = c);
-  $("#addOk").onclick = () => { const g = parseFloat(String(gi.value).replace(",", ".")); if (g > 0) logEntry(Object.assign({}, it, { cat }), g); };
+  upd();
+  $("#addOk").onclick = () => {
+    const g = grams(); if (!(g > 0)) return toast("Bitte Menge eingeben");
+    let label = "";
+    if (mode === "unit"){
+      const uName = un.value.trim() || "Stück", uGr = parseFloat(String(ug.value).replace(",", ".")) || unitG;
+      label = String(n).replace(".", ",") + " " + uName;
+      it = Object.assign({}, it, { unitName:uName, unitG:uGr });
+      if (it.barcode && S.myFoods["b"+it.barcode]) Object.assign(S.myFoods["b"+it.barcode], { unitName:uName, unitG:uGr });
+    }
+    logEntry(Object.assign({}, it, { cat }), g, getEx(), label);
+  };
 }
 
 function quickSheet(name){
