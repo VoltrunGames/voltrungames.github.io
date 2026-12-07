@@ -346,7 +346,7 @@ function vEssen(){
     <input id="q" type="search" placeholder="Suchen: Hähnchen, Döner, Skyr …" value="${esc(query)}" autocomplete="off">
     <div id="results" style="margin-top:12px"></div>`;
   bindEssenSeg();
-  $("#scanBtn").onclick = scanSheet;
+  $("#scanBtn").onclick = () => scanSheet();
   $("#quickBtn").onclick = () => quickSheet();
   const q = $("#q");
   q.oninput = () => { query = q.value; results(); };
@@ -438,30 +438,35 @@ function addSheet(it){
   let cat = it.cat || curCat || "m";
   if (it.dish){
     let n = 1;
-    const hackG = (window.P30_HACK || {})[it.name] || 0;
-    let mixed = hackG > 0 && !!S.fridge.gemhack && !S.fridge.rindhack;
+    const vars = (window.P30_VARS || {})[it.name] || [];
+    // Vorauswahl: Light/mager, außer im Kühlschrank ist nur eine andere Variante
+    const sel = vars.map(v => { const o = P30_VARTYPES[v[0]].o; if (S.fridge[o[0][3]]) return 0; const i = o.findIndex(x => S.fridge[x[3]]); return i > 0 ? i : 0; });
     const hasRec = !!(window.P30_RECIPES && P30_RECIPES[it.name]);
     openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion</div>
       ${hasRec ? `<button class="btn sec full" id="recBtn" style="margin-top:12px">📖 Rezept ansehen</button>` : ""}
       <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
-      ${hackG ? `<label>Hack</label><div class="seg" id="hackSeg"><button data-h="0" class="${mixed?"":"on"}">Rind 5 %</button><button data-h="1" class="${mixed?"on":""}">Gemischt (+${fmt(hackG*1.35)} kcal)</button></div>
-        <div class="mut small" id="hackTip" style="${mixed?"":"display:none"}">Tipp: Fett nach dem Anbraten abgießen, das spart etwas.</div>` : ""}
+      ${vars.map((v, vi) => { const T = P30_VARTYPES[v[0]]; return `<label>${T.l}</label><div class="seg" data-vseg="${vi}">${T.o.map((o, oi) =>
+        `<button data-vo="${oi}" class="${sel[vi]===oi?"on":""}">${o[0]}${o[1] ? " +" + fmt(o[1]*v[1]) : ""}</button>`).join("")}</div>`; }).join("")}
+      ${vars.some(v => v[0] === "hack") ? `<div class="mut small" id="hackTip" style="${vars.some((v, vi) => v[0]==="hack" && sel[vi]>0) ? "" : "display:none"}">Tipp: Fett nach dem Anbraten abgießen, das spart etwas.</div>` : ""}
       ${extrasHtml()}
       <label>Kategorie</label>${catSeg("cs", cat)}
       <div class="card" style="margin-top:12px"><div class="big" id="sumK"></div><div class="mut" id="sumP"></div></div>
       <button class="btn full" id="addOk">Hinzufügen</button>`);
     let getEx = () => ({ kcal:0, p:0 });
-    const hk = () => mixed ? hackG*1.35 : 0, hp = () => mixed ? -hackG*0.04 : 0;
+    const hk = () => vars.reduce((a, v, vi) => a + P30_VARTYPES[v[0]].o[sel[vi]][1]*v[1], 0);
+    const hp = () => vars.reduce((a, v, vi) => a + P30_VARTYPES[v[0]].o[sel[vi]][2]*v[1], 0);
+    const vLabel = () => vars.map((v, vi) => sel[vi] ? P30_VARTYPES[v[0]].l + " " + P30_VARTYPES[v[0]].o[sel[vi]][0].toLowerCase() : "").filter(Boolean).join(", ");
     const upd = () => { const x = getEx(); $("#sumK").textContent = fmt((it.kcal + hk())*n + x.kcal); $("#sumP").textContent = `kcal · ${r0((it.p + hp())*n + x.p)} g Eiweiß`; };
-    document.querySelectorAll("#hackSeg button").forEach(b => b.onclick = () => { mixed = b.dataset.h === "1";
-      document.querySelectorAll("#hackSeg button").forEach(x => x.classList.toggle("on", x === b)); $("#hackTip").style.display = mixed ? "" : "none"; upd(); });
+    document.querySelectorAll("[data-vseg]").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = () => {
+      sel[+seg.dataset.vseg] = +b.dataset.vo; seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b));
+      const ht = $("#hackTip"); if (ht) ht.style.display = vars.some((v, vi) => v[0]==="hack" && sel[vi]>0) ? "" : "none"; upd(); }));
     getEx = bindExtras(upd); upd();
     if (hasRec) $("#recBtn").onclick = () => recipeSheet(it);
     document.querySelectorAll("#por button").forEach(b => b.onclick = () => {
       document.querySelectorAll("#por button").forEach(x => x.classList.remove("on")); b.classList.add("on"); n = +b.dataset.v; upd();
     });
     bindSeg("cs", c => cat = c);
-    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat, kcal:it.kcal + hk(), p:it.p + hp() }), n, getEx(), mixed ? "gemischtes Hack" : "");
+    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat, kcal:it.kcal + hk(), p:it.p + hp() }), n, getEx(), vLabel());
     return;
   }
   // Stück-Definition: gespeichert > Basis-Portion > Schätzung
@@ -611,13 +616,14 @@ function loadScanLib(){
   return new Promise((res, rej) => { const s = document.createElement("script"); s.src = SCAN_LIB; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 }
 function stopScan(){ if (scanner){ const s = scanner; scanner = null; s.stop().catch(()=>{}).finally(() => { try { s.clear(); } catch(e){} }); } }
-async function scanSheet(){
-  openSheet(`<h2>📷 Barcode scannen</h2><div id="scanBox"></div>
+async function scanSheet(onCode, title){
+  onCode = typeof onCode === "function" ? onCode : lookupBarcode;
+  openSheet(`<h2>📷 ${esc(title || "Barcode scannen")}</h2><div id="scanBox"></div>
     <div class="mut small" style="margin:10px 2px">Barcode ruhig ins Bild halten. Klappt die Kamera nicht, Nummer eintippen:</div>
     <div class="row"><input id="codeIn" type="number" inputmode="numeric" placeholder="4001234567890"><button class="btn" id="codeOk">OK</button></div>
     <button class="btn sec full" id="scanX" style="margin-top:12px">Schließen</button>`);
   $("#scanX").onclick = closeSheet;
-  $("#codeOk").onclick = () => { const c = $("#codeIn").value; if (c){ stopScan(); lookupBarcode(c); } };
+  $("#codeOk").onclick = () => { const c = $("#codeIn").value; if (c){ stopScan(); onCode(c); } };
   try {
     await loadScanLib();
     if (!$("#scanBox")) return;
@@ -625,7 +631,7 @@ async function scanSheet(){
     scanner = new Html5Qrcode("scanBox", { formatsToSupport:[F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E], verbose:false });
     await scanner.start({ facingMode:"environment" }, { fps:10, qrbox:{ width:260, height:140 } }, code => {
       if (navigator.vibrate) navigator.vibrate(60);
-      stopScan(); lookupBarcode(code);
+      stopScan(); onCode(code);
     }, () => {});
   } catch(e){
     const b = $("#scanBox"); if (b) b.innerHTML = `<div class="empty">Kamera nicht verfügbar. Erlaube den Kamerazugriff oder tipp die Nummer ein.</div>`;
@@ -1130,6 +1136,64 @@ function vSession(){
 }
 
 // ---------- Küche: Kühlschrank, Rezepte, Einkaufsliste ----------
+// Produktname -> Zutat (Reihenfolge wichtig: Spezielles zuerst)
+const INGR_RULES = [
+  [/kartoffelchips|chips|crunchy|schoko|ritter sport|milka|chocolate|praline|keks|riegel/, null],
+  [/gemischt.*hack|hack.*gemischt|schwein.*rind|rind.*schwein/, "gemhack"],
+  [/rinderhack|hackfleisch.*rind|rind.*hackfleisch|rind.*hack/, n => /\b5 ?%|mager|fettarm|light/.test(n) ? "rindhack" : "rindhackn"],
+  [/hahnchenschenkel|hahnchenkeule|schenkel|keule/, "schenkel"],
+  [/hahnchen.*brat?wurst|gefl.*bratwurst|puten.*bratwurst|gefl.*rostbratwurst/, "gefwurst"],
+  [/gefl.*wurstchen|gefl.*wiener|puten.*wiener|hahnchen.*wiener|gefl.*frankfurter/, "gefwuerstchen"],
+  [/putenbrust|putenschinken|hahnchenbrust.*aufschnitt|kochschinken|hinterschinken|schinken/, "putenschinken"],
+  [/hahnchenbrust|hahnchen.*filet|hahnchen.*geschnetzel|chicken breast|hahnchen.*innenfilet|hahnchen/, "haehnchen"],
+  [/mozzarella/, n => /light|leicht|fettarm|minus/.test(n) ? "mozza" : "mozzan"],
+  [/frischkase|philadelphia|frischcreme/, n => /light|leicht|fettarm|balance|0,?2|halbfett/.test(n) ? "frischkaese" : "frischkaesen"],
+  [/skyr/, "skyr"],
+  [/kokosmilch|coconut milk/, n => /light|leicht|fettarm/.test(n) ? "kokos" : "kokosn"],
+  [/buttermilch|milchschoko|milchreis|milchbrot/, null],
+  [/milch/, n => /1[,.]5|fettarm/.test(n) ? "milch" : "milchn"],
+  [/joghurt|yogurt/, "joghurt"],
+  [/gouda|edamer|emmentaler|cheddar|butterkase|tilsiter|leerdammer|maasdamer|scheiblette|reibekase|kase|cheese/, n => /light|leicht|fettarm|16 ?%|minus|balance|30 ?%/.test(n) ? "kaeselight" : "kaese"],
+  [/butter|margarine|rama|halbfett/, "butter"],
+  [/\beier\b|\beier |freiland.*eier|bodenhaltung|\bei\b/, "eier"],
+  [/wrap|tortilla/, "wraps"], [/fladenbrot|pide/, "fladenbrot"], [/burger.*(brot|bun)|brioche.*bun|\bbuns?\b/, "burgerbr"], [/toast/, "toast"],
+  [/haferflocken|oats|porridge/, "haferflocken"],
+  [/passiert|passata/, "passiert"], [/tomatenmark/, "tomatenmark"], [/tomatensauce|tomatensosse|pastasauce|pasta sauce|sugo|arrabbiata|napoletana|bolognese.*sauce/, "tomatensosse"],
+  [/kidney|chili ?bohnen/, "bohnen"], [/(^|[ -])(gold|gemuse|zucker)?mais\b/, "mais"],
+  [/paniermehl|semmelbrosel|cornflakes|panko/, "paniermehl"], [/soja.*so[sß]e|sojasauce|soy sauce|\bsoja\b/, "sojasosse"],
+  [/ketchup/, "ketchup"], [/gewurzgurk|cornichon|gurken.*glas|essiggurk/, "gewuerzgurken"], [/popcorn/, "popcorn"],
+  [/whey|protein.*pulver|eiwei.*pulver/, "whey"],
+  [/basmati|jasmin.*reis|langkorn|\breis\b|parboiled/, "reis"],
+  [/nudeln|penne|spaghetti|fusilli|farfalle|makkaroni|maccheroni|rigatoni|tagliatelle|pasta/, "nudeln"],
+  [/beeren|himbeer|heidelbeer|erdbeer|blaubeer/, "beeren"], [/banane/, "banane"],
+  [/kartoffel/, "kartoffeln"], [/paprika/, "paprika"], [/zwiebel/, "zwiebel"], [/knoblauch/, "knoblauch"],
+  [/tomate/, "tomaten"], [/gurke/, "gurke"], [/eisberg|salat/, "salat"], [/karotte|mohre/, "karotten"]
+];
+function guessIngr(name){
+  const n = norm(String(name||"")).replace(/ß/g, "ss");
+  for (const [re, t] of INGR_RULES) if (re.test(n)) return typeof t === "function" ? t(n) : t;
+  return null;
+}
+async function fridgeScan(code){
+  code = String(code).trim(); S.barIngr = S.barIngr || {};
+  const done = (id, label) => { S.fridge[id] = true; S.barIngr[code] = id; save(); closeSheet(); toast("🧊 " + (label ? label.slice(0, 22) + " → " : "") + P30_INGR[id][0]); fridgeEdit = false; render(); };
+  if (S.barIngr[code]) return done(S.barIngr[code]);
+  openSheet(`<h2>Suche ${esc(code)} …</h2><div class="empty">Frage Open Food Facts</div>`);
+  let name = S.myFoods["b"+code] ? S.myFoods["b"+code].name : "", cats = "";
+  if (!name) try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_de,brands,categories,nutriments,serving_quantity,product_quantity`);
+    const j = await r.json();
+    if (j && j.status === 1 && j.product){ cats = j.product.categories || ""; const it = fromOFF(j.product, code); if (it){ S.myFoods["b"+code] = it; name = it.name; save(); } else name = j.product.product_name || ""; }
+  } catch(e){}
+  const id = guessIngr(name) || guessIngr(cats);
+  if (id) return done(id, name);
+  // Nicht erkannt: einmal fragen, dann merken
+  openSheet(`<h2>Was ist das?</h2><div class="mut">${name ? esc(name) : "Produkt " + esc(code) + " nicht gefunden"}</div>
+    <div class="mut small" style="margin:6px 0 10px">Tipp an, was es ist. Die App merkt sich diesen Barcode.</div>
+    ${P30_SECTIONS.map(sec => { const ids = Object.keys(P30_INGR).filter(k => P30_INGR[k][1] === sec); return ids.length ? `<div class="mut small" style="margin:10px 2px 6px">${sec}</div><div class="extras">${ids.map(k => `<button data-pick="${k}">${esc(P30_INGR[k][0])}</button>`).join("")}</div>` : ""; }).join("")}
+    <div class="mut small" style="margin-top:12px">Nichts davon? Dann ist es keine Rezept-Zutat und muss nicht in den Kühlschrank.</div>`);
+  document.querySelectorAll("[data-pick]").forEach(b => b.onclick = () => done(b.dataset.pick, name));
+}
 let fromFridge = false, fridgeEdit = null;
 const ingrName = g => g.split("|").map(id => (P30_INGR[id] || [id])[0]).join(" oder ");
 const have = id => !!S.fridge[id];
@@ -1168,6 +1232,7 @@ function vFridge(){
     <div class="card">
       <div class="row between"><div><div style="font-weight:700">🧊 Kühlschrank & Vorrat</div><div class="mut small">${nHave} Sachen ausgewählt · Gewürze, Salz und Öl setze ich voraus</div></div>
         <button class="btn sec" id="frEdit">${edit ? "Fertig" : "Bearbeiten"}</button></div>
+      <button class="btn blue full" id="frScan" style="margin-top:12px">📷 Produkt scannen → in den Kühlschrank</button>
       ${edit ? secs + `<div class="row" style="margin-top:14px"><button class="btn sec" id="frClear" style="flex:1">Alles abwählen</button></div>` : ""}
     </div>
     ${nHave ? "" : `<div class="banner warn">Tipp: Hak an, was du da hast. Dann zeigt die App, was du sofort kochen kannst.</div>`}
@@ -1176,6 +1241,7 @@ function vFridge(){
     ${rest.length ? `<h3>Weitere Rezepte</h3>${rest.map(row).join("")}` : ""}`;
   bindEssenSeg();
   $("#frEdit").onclick = () => { fridgeEdit = !edit; render(); };
+  $("#frScan").onclick = () => scanSheet(fridgeScan, "In den Kühlschrank scannen");
   const fc = $("#frClear"); if (fc) fc.onclick = () => { if (confirm("Kühlschrank leeren?")){ S.fridge = {}; save(); render(); } };
   document.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { fridgeEdit = true; const id = b.dataset.fr; if (S.fridge[id]) delete S.fridge[id]; else S.fridge[id] = true; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
   document.querySelectorAll("[data-rec]").forEach(el => el.onclick = () => { fromFridge = true; recipeSheet(dishItem(el.dataset.rec)); });

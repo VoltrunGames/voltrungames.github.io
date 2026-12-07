@@ -46,6 +46,7 @@ window.P30_FOODS = [
   ["Margarine (Rama)", 530, 0.2, "Portion", 10, "m"],
   ["Halbfettmargarine (Rama leicht)", 360, 0.2, "Portion", 10, "m"],
   ["Frischkäse light", 120, 9, "EL", 20, "m"],
+  ["Frischkäse (normal)", 250, 6, "EL", 20, "m"],
   ["Kochsahne 15 %", 165, 3, "EL", 15, "m"],
   ["Schlagsahne 30 %", 290, 2.4, "Becher", 200, "m"],
   ["Whey-Pulver", 380, 75, "Messlöffel", 30, "s"],
@@ -252,15 +253,15 @@ window.P30_RECIPES = {
 // ---------- Küche: Zutaten, die man im Kühlschrank/Vorrat hat ----------
 // id: [Name, Abteilung]. Salz, Pfeffer, Gewürze und Öl setzen die Rezepte als vorhanden voraus.
 window.P30_INGR = {
-  haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"], gemhack:["Gemischtes Hack","Fleisch & Wurst"],
+  haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"], gemhack:["Gemischtes Hack","Fleisch & Wurst"], rindhackn:["Rinderhack normal (15–20 %)","Fleisch & Wurst"],
   gefwurst:["Geflügel-Bratwurst","Fleisch & Wurst"], gefwuerstchen:["Geflügelwürstchen","Fleisch & Wurst"], putenschinken:["Putenschinken/Aufschnitt","Fleisch & Wurst"],
-  eier:["Eier","Kühlregal"], skyr:["Skyr","Kühlregal"], joghurt:["Joghurt 1,5 %","Kühlregal"], milch:["Milch 1,5 %","Kühlregal"],
-  kaeselight:["Light-Käse (gerieben/Scheiben)","Kühlregal"], mozza:["Mozzarella light","Kühlregal"], frischkaese:["Frischkäse light","Kühlregal"], butter:["Butter/Rama","Kühlregal"],
+  eier:["Eier","Kühlregal"], skyr:["Skyr","Kühlregal"], joghurt:["Joghurt 1,5 %","Kühlregal"], milch:["Milch 1,5 %","Kühlregal"], milchn:["Milch 3,5 %","Kühlregal"],
+  kaeselight:["Light-Käse (gerieben/Scheiben)","Kühlregal"], kaese:["Käse normal (gerieben/Scheiben)","Kühlregal"], mozza:["Mozzarella light","Kühlregal"], mozzan:["Mozzarella normal","Kühlregal"], frischkaese:["Frischkäse light","Kühlregal"], frischkaesen:["Frischkäse normal","Kühlregal"], butter:["Butter/Rama","Kühlregal"],
   tomaten:["Tomaten","Obst & Gemüse"], gurke:["Gurke","Obst & Gemüse"], paprika:["Paprika","Obst & Gemüse"], zwiebel:["Zwiebeln","Obst & Gemüse"],
   knoblauch:["Knoblauch","Obst & Gemüse"], salat:["Eisbergsalat","Obst & Gemüse"], karotten:["Karotten","Obst & Gemüse"], kartoffeln:["Kartoffeln","Obst & Gemüse"], banane:["Bananen","Obst & Gemüse"],
   wraps:["Wraps","Brot & Backwaren"], fladenbrot:["Fladenbrot","Brot & Backwaren"], burgerbr:["Burgerbrötchen","Brot & Backwaren"], toast:["Toast","Brot & Backwaren"],
   reis:["Reis","Vorrat"], nudeln:["Nudeln","Vorrat"], haferflocken:["Haferflocken","Vorrat"], passiert:["Passierte Tomaten","Vorrat"], tomatensosse:["Tomatensoße (Glas)","Vorrat"],
-  tomatenmark:["Tomatenmark","Vorrat"], bohnen:["Kidneybohnen (Dose)","Vorrat"], mais:["Mais (Dose)","Vorrat"], kokos:["Kokosmilch light","Vorrat"], paniermehl:["Paniermehl/Cornflakes","Vorrat"],
+  tomatenmark:["Tomatenmark","Vorrat"], bohnen:["Kidneybohnen (Dose)","Vorrat"], mais:["Mais (Dose)","Vorrat"], kokos:["Kokosmilch light","Vorrat"], kokosn:["Kokosmilch normal","Vorrat"], paniermehl:["Paniermehl/Cornflakes","Vorrat"],
   sojasosse:["Sojasoße","Vorrat"], ketchup:["Ketchup","Vorrat"], gewuerzgurken:["Gewürzgurken","Vorrat"], popcorn:["Popcorn-Mais","Vorrat"],
   beeren:["Beeren (TK)","Tiefkühl"], whey:["Whey","Sonstiges"]
 };
@@ -270,27 +271,27 @@ window.P30_SECTIONS = ["Obst & Gemüse","Fleisch & Wurst","Kühlregal","Brot & B
 window.P30_NEEDS = {
   "Dönerteller light (selbst, Airfryer-Hähnchen + Salat + Skyr-Soße)": ["haehnchen|schenkel","skyr","salat","tomaten","gurke"],
   "Döner light im Fladenbrot (selbst)": ["haehnchen|schenkel","fladenbrot","skyr","salat","tomaten"],
-  "Smash Burger light + Airfryer-Pommes": ["rindhack|gemhack","burgerbr","kaeselight","kartoffeln","salat","skyr"],
+  "Smash Burger light + Airfryer-Pommes": ["rindhack|gemhack|rindhackn","burgerbr","kaeselight|kaese","kartoffeln","salat","skyr"],
   "Butter Chicken light + 80 g Reis": ["haehnchen","passiert","joghurt|skyr","reis","zwiebel"],
-  "Curry-Reis-Chicken light": ["haehnchen","reis","kokos","paprika","zwiebel"],
-  "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack|gemhack","passiert","nudeln","zwiebel","karotten"],
-  "Nudel-Schinken-Auflauf light": ["nudeln","putenschinken","eier","milch","kaeselight"],
+  "Curry-Reis-Chicken light": ["haehnchen","reis","kokos|kokosn","paprika","zwiebel"],
+  "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack|gemhack|rindhackn","passiert","nudeln","zwiebel","karotten"],
+  "Nudel-Schinken-Auflauf light": ["nudeln","putenschinken","eier","milch|milchn","kaeselight|kaese"],
   "Currywurst (Geflügel) + Airfryer-Pommes": ["gefwurst","kartoffeln","ketchup|passiert"],
-  "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack|gemhack","wraps","bohnen","mais","paprika","kaeselight"],
-  "Wrap-Pizza mit Hähnchen": ["wraps","tomatensosse|passiert","mozza","haehnchen|putenschinken"],
+  "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack|gemhack|rindhackn","wraps","bohnen","mais","paprika","kaeselight|kaese"],
+  "Wrap-Pizza mit Hähnchen": ["wraps","tomatensosse|passiert","mozza|mozzan","haehnchen|putenschinken"],
   "Nudeln mit Tomatensoße + Geflügelwürstchen": ["nudeln","tomatensosse|passiert","gefwuerstchen"],
   "Meal-Prep-Box Hähnchen + Reis + Gemüse": ["haehnchen","reis","paprika","gurke"],
-  "Rührei-Wrap mit Käse": ["eier","wraps","kaeselight","paprika"],
+  "Rührei-Wrap mit Käse": ["eier","wraps","kaeselight|kaese","paprika"],
   "Hähnchen-Reis-Pfanne": ["haehnchen","reis","paprika","zwiebel","sojasosse"],
   "Skyr-Bowl mit Beeren & Haferflocken": ["skyr","beeren|banane","haferflocken"],
   "Ofen-Hähnchen mit Kartoffeln": ["schenkel|haehnchen","kartoffeln","paprika","zwiebel"],
-  "Chili con Carne light + Reis": ["rindhack|gemhack","bohnen","mais","passiert","paprika","reis"],
-  "Überbackener Schinken-Toast (3 Scheiben)": ["toast","putenschinken","kaeselight","tomaten"],
-  "Omelett mit Schinken & Käse": ["eier","putenschinken","kaeselight"],
-  "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": ["haehnchen","nudeln","passiert","frischkaese"],
-  "Hack-Kartoffel-Pfanne": ["rindhack|gemhack","kartoffeln","paprika","zwiebel"],
+  "Chili con Carne light + Reis": ["rindhack|gemhack|rindhackn","bohnen","mais","passiert","paprika","reis"],
+  "Überbackener Schinken-Toast (3 Scheiben)": ["toast","putenschinken","kaeselight|kaese","tomaten"],
+  "Omelett mit Schinken & Käse": ["eier","putenschinken","kaeselight|kaese"],
+  "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": ["haehnchen","nudeln","passiert","frischkaese|frischkaesen"],
+  "Hack-Kartoffel-Pfanne": ["rindhack|gemhack|rindhackn","kartoffeln","paprika","zwiebel"],
   "Protein-Pancakes (Hafer, Ei, Banane)": ["haferflocken","eier","banane","skyr"],
-  "Hähnchen-Quesadilla": ["wraps","haehnchen","kaeselight","mais","paprika"],
+  "Hähnchen-Quesadilla": ["wraps","haehnchen","kaeselight|kaese","mais","paprika"],
   "Airfryer-Nuggets + Pommes": ["haehnchen","eier","paniermehl","kartoffeln"]
 };
 
@@ -337,11 +338,27 @@ Object.assign(window.P30_RECIPES, {
     schritte:["Pommes im Airfryer starten (siehe Smash Burger).","Hähnchen in Stücke schneiden, würzen.","Erst durchs Ei, dann durchs Paniermehl ziehen.","Im Airfryer bei 200 °C ca. 10–12 Min., einmal wenden, leicht mit Öl besprühen."], tipp:"Wie Nuggets vom Fast-Food-Laden, aber mit einem Drittel des Fetts. Kinder-Hit." }
 });
 
-// Gramm Hack in DEINER Portion – für den Aufschlag mit gemischtem Hack
-window.P30_HACK = {
-  "Smash Burger light + Airfryer-Pommes": 180,
-  "Bolognese light (80 g Nudeln, doppelt Soße)": 170,
-  "Burrito/Wraps mit magerem Hack (2 Stück)": 150,
-  "Chili con Carne light + Reis": 150,
-  "Hack-Kartoffel-Pfanne": 150
+// Varianten: Zutaten, die es light und normal gibt. [Typ, Menge in DEINER Portion (g/ml)]
+window.P30_VARTYPES = {
+  hack:   { l:"Hack", o:[["Rind 5 %", 0, 0, "rindhack"], ["Rind normal", 1.05, -0.03, "rindhackn"], ["Gemischt", 1.35, -0.04, "gemhack"]] },
+  kaese:  { l:"Käse", o:[["Light", 0, 0, "kaeselight"], ["Normal", 0.9, -0.05, "kaese"]] },
+  mozza:  { l:"Mozzarella", o:[["Light", 0, 0, "mozza"], ["Normal", 0.85, -0.01, "mozzan"]] },
+  frisch: { l:"Frischkäse", o:[["Light", 0, 0, "frischkaese"], ["Normal", 1.3, -0.04, "frischkaesen"]] },
+  milch:  { l:"Milch", o:[["1,5 %", 0, 0, "milch"], ["3,5 %", 0.17, 0, "milchn"]] },
+  kokos:  { l:"Kokosmilch", o:[["Light", 0, 0, "kokos"], ["Normal", 1.05, 0.01, "kokosn"]] }
+};
+window.P30_VARS = {
+  "Smash Burger light + Airfryer-Pommes": [["hack",180],["kaese",40]],
+  "Bolognese light (80 g Nudeln, doppelt Soße)": [["hack",170]],
+  "Burrito/Wraps mit magerem Hack (2 Stück)": [["hack",150],["kaese",30]],
+  "Chili con Carne light + Reis": [["hack",150]],
+  "Hack-Kartoffel-Pfanne": [["hack",150],["kaese",25]],
+  "Nudel-Schinken-Auflauf light": [["kaese",30],["milch",100]],
+  "Wrap-Pizza mit Hähnchen": [["mozza",60]],
+  "Curry-Reis-Chicken light": [["kokos",100]],
+  "Rührei-Wrap mit Käse": [["kaese",30]],
+  "Überbackener Schinken-Toast (3 Scheiben)": [["kaese",60]],
+  "Omelett mit Schinken & Käse": [["kaese",30]],
+  "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": [["frisch",40]],
+  "Hähnchen-Quesadilla": [["kaese",40]]
 };
