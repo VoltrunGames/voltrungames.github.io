@@ -28,7 +28,8 @@ let S;
 try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch(e){ S = defaults(); }
 const D0 = defaults();
 S.settings = Object.assign({}, D0.settings, S.settings||{});
-for (const k of ["days","weights","waists","myFoods","uses","inj"]) S[k] = S[k] || {};
+for (const k of ["days","weights","waists","myFoods","uses","inj","fridge","offers"]) S[k] = S[k] || {};
+S.shop = S.shop || [];
 S.workouts = S.workouts || [];
 S.stats = Object.assign({}, D0.stats, S.stats||{});
 S.rem = Object.assign({}, D0.rem, S.rem||{});
@@ -193,7 +194,7 @@ function go(t){
 }
 function render(){ ({ heute:vHeute, essen:vEssen, training:vTraining, koerper:vKoerper, level:vLevel, mehr:vMehr })[tab](); }
 function openSheet(html){ $("#sheetIn").innerHTML = `<button class="sheetX" id="sheetX" aria-label="Schließen">✕</button>` + html; $("#sheet").classList.remove("hidden"); $("#sheetX").onclick = closeSheet; $("#sheetIn").scrollTop = 0; }
-function closeSheet(){ stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
+function closeSheet(){ fromFridge = false; stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => go(b.dataset.tab)));
 $("#hdrLvl").addEventListener("click", () => go("level"));
@@ -322,9 +323,21 @@ function itemLine(it, i){
     <div class="nm"><div>${esc(it.name)}</div><div class="mut small">${info}</div></div><span class="chip">${esc(it.src||"")}</span></div>`;
 }
 let shownItems = [];
+let essenMode = "add";
+function essenSeg(){
+  const nShop = S.shop.filter(x => !x.done).length;
+  return `<div class="seg" id="essenSeg" style="margin-bottom:14px">
+    <button data-em="add" class="${essenMode==="add"?"on":""}">Eintragen</button>
+    <button data-em="fridge" class="${essenMode==="fridge"?"on":""}">Kühlschrank</button>
+    <button data-em="shop" class="${essenMode==="shop"?"on":""}">Einkauf${nShop ? " (" + nShop + ")" : ""}</button></div>`;
+}
+function bindEssenSeg(){ document.querySelectorAll("#essenSeg button").forEach(b => b.onclick = () => { essenMode = b.dataset.em; window.scrollTo(0,0); render(); }); }
 function vEssen(){
+  if (essenMode === "fridge") return vFridge();
+  if (essenMode === "shop") return vShop();
   if (!curCat) curCat = defaultCat();
   $("#view").innerHTML = `
+    ${essenSeg()}
     <h2>Essen eintragen</h2>
     <div class="grid2" style="margin-bottom:12px">
       <button class="btn" id="scanBtn" style="padding:18px">📷 Scannen</button>
@@ -332,6 +345,7 @@ function vEssen(){
     </div>
     <input id="q" type="search" placeholder="Suchen: Hähnchen, Döner, Skyr …" value="${esc(query)}" autocomplete="off">
     <div id="results" style="margin-top:12px"></div>`;
+  bindEssenSeg();
   $("#scanBtn").onclick = scanSheet;
   $("#quickBtn").onclick = () => quickSheet();
   const q = $("#q");
@@ -508,9 +522,12 @@ function recipeSheet(it){
     <h3>Zutaten (Familie)</h3><div class="card"><ul class="rlist">${r.zutaten.map(z => `<li>${esc(z)}</li>`).join("")}</ul></div>
     <h3>So geht's</h3><div class="card"><ol class="rlist">${r.schritte.map(z => `<li>${esc(z)}</li>`).join("")}</ol></div>
     ${r.tipp && !extra ? `<div class="banner ok">💡 ${esc(r.tipp)}</div>` : ""}
+    ${(() => { const m = missingFor(it.name); return m.length ? `<div class="banner warn">Fehlt laut Kühlschrank: ${m.map(g => esc(ingrName(g))).join(", ")}</div>
+      <button class="btn sec full" id="recShop">🛒 Fehlende auf die Einkaufsliste</button>` : (P30_NEEDS[it.name] && Object.keys(S.fridge).length ? `<div class="banner ok">✅ Laut Kühlschrank ist alles da.</div>` : ""); })()}
     <div class="row" style="margin-top:12px"><button class="btn sec" id="recBack" style="flex:1">Zurück</button><button class="btn" id="recAdd" style="flex:2">Gegessen – eintragen</button></div>`);
-  $("#recBack").onclick = () => addSheet(it);
+  $("#recBack").onclick = () => fromFridge ? (closeSheet()) : addSheet(it);
   $("#recAdd").onclick = () => addSheet(it);
+  const rs = $("#recShop"); if (rs) rs.onclick = () => { const n = addMissingToShop(it.name); toast("🛒 " + n + " auf die Einkaufsliste"); closeSheet(); render(); };
 }
 
 function quickSheet(name){
@@ -1103,6 +1120,107 @@ function vSession(){
   document.querySelectorAll("[data-tip]").forEach(b => b.onclick = () => $("#tip_" + b.dataset.tip).classList.toggle("hidden"));
   $("#finish").onclick = finishSession;
   $("#abort").onclick = () => { if (confirm("Training abbrechen? Die Sätze gehen verloren.")){ S.sess = null; stopRest(); save(); render(); } };
+}
+
+// ---------- Küche: Kühlschrank, Rezepte, Einkaufsliste ----------
+let fromFridge = false, fridgeEdit = null;
+const ingrName = g => g.split("|").map(id => (P30_INGR[id] || [id])[0]).join(" oder ");
+const have = id => !!S.fridge[id];
+const offerFor = id => S.offers[id];
+function missingFor(name){
+  const need = P30_NEEDS[name]; if (!need) return [];
+  return need.filter(g => !g.split("|").some(have));
+}
+function dishItem(name){ const d = P30_DISHES.find(x => x[0] === name); return d ? { name:d[0], dish:true, kcal:d[1], p:d[2], cat:d[3], src:d[4] } : null; }
+function addMissingToShop(name){
+  let n = 0;
+  for (const g of missingFor(name)){ const id = g.split("|")[0];
+    if (!S.shop.some(x => x.ingr === id && !x.done)){ S.shop.push({ id:uid(), ingr:id, name:P30_INGR[id][0], sec:P30_INGR[id][1], done:false }); n++; } }
+  save(); return n;
+}
+function vFridge(){
+  const names = Object.keys(P30_NEEDS);
+  const list = names.map(n => { const miss = missingFor(n), it = dishItem(n);
+      const offers = P30_NEEDS[n].flatMap(g => g.split("|")).filter(id => offerFor(id));
+      return { n, miss, it, offers }; })
+    .filter(x => x.it)
+    .sort((a, b) => a.miss.length - b.miss.length || b.offers.length - a.offers.length || a.it.kcal - b.it.kcal);
+  const nHave = Object.keys(S.fridge).length;
+  const edit = fridgeEdit === null ? nHave === 0 : fridgeEdit;
+  const secs = P30_SECTIONS.map(sec => { const ids = Object.keys(P30_INGR).filter(id => P30_INGR[id][1] === sec); if (!ids.length) return "";
+    return `<div class="mut small" style="margin:12px 2px 6px">${sec}</div><div class="extras">${ids.map(id =>
+      `<button data-fr="${id}" class="${have(id) ? "on2" : ""}">${have(id) ? "✓ " : ""}${esc(P30_INGR[id][0])}${offerFor(id) ? " 🏷️" : ""}</button>`).join("")}</div>`; }).join("");
+  const row = x => `<div class="list-item" data-rec="${esc(x.n)}">
+      <div class="nm"><div>${esc(x.n)}</div>
+      <div class="mut small">${fmt(x.it.kcal)} kcal · ${r0(x.it.p)} g Eiweiß${x.offers.length ? " · 🏷️ " + x.offers.map(id => esc(P30_INGR[id][0])).join(", ") + " im Angebot" : ""}</div>
+      <div class="small" style="margin-top:3px;color:${x.miss.length ? "var(--warn)" : "var(--r2)"}">${x.miss.length ? "Fehlt: " + x.miss.map(g => esc(ingrName(g))).join(", ") : "✅ Alles da"}</div></div></div>`;
+  const ready = list.filter(x => !x.miss.length), almost = list.filter(x => x.miss.length === 1), rest = list.filter(x => x.miss.length > 1);
+  $("#view").innerHTML = `
+    ${essenSeg()}
+    <h2>Was koche ich?</h2>
+    <div class="card">
+      <div class="row between"><div><div style="font-weight:700">🧊 Kühlschrank & Vorrat</div><div class="mut small">${nHave} Sachen ausgewählt · Gewürze, Salz und Öl setze ich voraus</div></div>
+        <button class="btn sec" id="frEdit">${edit ? "Fertig" : "Bearbeiten"}</button></div>
+      ${edit ? secs + `<div class="row" style="margin-top:14px"><button class="btn sec" id="frClear" style="flex:1">Alles abwählen</button></div>` : ""}
+    </div>
+    ${nHave ? "" : `<div class="banner warn">Tipp: Hak an, was du da hast. Dann zeigt die App, was du sofort kochen kannst.</div>`}
+    ${ready.length ? `<h3>✅ Kannst du sofort kochen</h3>${ready.map(row).join("")}` : ""}
+    ${almost.length ? `<h3>Fehlt nur 1 Zutat</h3>${almost.map(row).join("")}` : ""}
+    ${rest.length ? `<h3>Weitere Rezepte</h3>${rest.map(row).join("")}` : ""}`;
+  bindEssenSeg();
+  $("#frEdit").onclick = () => { fridgeEdit = !edit; render(); };
+  const fc = $("#frClear"); if (fc) fc.onclick = () => { if (confirm("Kühlschrank leeren?")){ S.fridge = {}; save(); render(); } };
+  document.querySelectorAll("[data-fr]").forEach(b => b.onclick = () => { fridgeEdit = true; const id = b.dataset.fr; if (S.fridge[id]) delete S.fridge[id]; else S.fridge[id] = true; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
+  document.querySelectorAll("[data-rec]").forEach(el => el.onclick = () => { fromFridge = true; recipeSheet(dishItem(el.dataset.rec)); });
+}
+const MARKTGURU = q => "https://www.marktguru.de/search/" + encodeURIComponent(q);
+function offerSheet(id, name){
+  const o = S.offers[id] || {};
+  openSheet(`<h2>🏷️ Angebot: ${esc(name)}</h2>
+    <div class="grid2"><div><label>Laden</label><input id="ofStore" value="${esc(o.store||"")}" placeholder="Lidl"></div>
+    <div><label>Preis</label><input id="ofPrice" value="${esc(o.price||"")}" placeholder="4,99 €"></div></div>
+    <label>Gültig bis</label><input id="ofUntil" type="date" value="${esc(o.until||"")}">
+    <a class="btn sec full" style="margin-top:12px;text-decoration:none" href="${MARKTGURU(name)}" target="_blank" rel="noopener">🔎 Aktuelle Angebote bei Marktguru suchen</a>
+    <div class="row" style="margin-top:12px">${S.offers[id] ? `<button class="btn bad" id="ofDel" style="flex:1">Entfernen</button>` : ""}<button class="btn" id="ofOk" style="flex:2">Speichern</button></div>`);
+  $("#ofOk").onclick = () => { S.offers[id] = { store:$("#ofStore").value.trim(), price:$("#ofPrice").value.trim(), until:$("#ofUntil").value }; save(); closeSheet(); render(); };
+  const d = $("#ofDel"); if (d) d.onclick = () => { delete S.offers[id]; save(); closeSheet(); render(); };
+}
+function vShop(){
+  // abgelaufene Angebote entfernen
+  for (const [id, o] of Object.entries(S.offers)) if (o.until && o.until < calKey()) delete S.offers[id];
+  const open = S.shop.filter(x => !x.done), done = S.shop.filter(x => x.done);
+  const secs = P30_SECTIONS.concat(["Sonstiges"]).filter((v, i, a) => a.indexOf(v) === i);
+  const offerTxt = x => { const o = S.offers[x.ingr || ("n:" + x.name)]; return o ? ` <span class="offer">🏷️ ${esc([o.store, o.price].filter(Boolean).join(" "))}</span>` : ""; };
+  const row = x => `<div class="shoprow ${x.done ? "done" : ""}">
+      <button class="ck" data-sck="${x.id}">${x.done ? "✓" : ""}</button>
+      <div class="nm">${esc(x.name)}${offerTxt(x)}</div>
+      <button class="sbtn" data-sof="${x.id}" title="Angebot">🏷️</button>
+      <a class="sbtn" href="${MARKTGURU(x.name)}" target="_blank" rel="noopener" title="Angebote suchen">🔎</a>
+      <button class="sbtn" data-sdel="${x.id}">✕</button></div>`;
+  $("#view").innerHTML = `
+    ${essenSeg()}
+    <h2>Einkaufsliste</h2>
+    <div class="row" style="gap:8px"><input id="shopIn" placeholder="Hinzufügen, z. B. Skyr" autocomplete="off"><button class="btn" id="shopAdd" style="flex:none">+</button></div>
+    <div id="shopSug" class="extras" style="margin-top:8px"></div>
+    ${open.length ? secs.map(sec => { const xs = open.filter(x => (x.sec || "Sonstiges") === sec); return xs.length ? `<h3>${sec}</h3><div class="card" style="padding:6px 10px">${xs.map(row).join("")}</div>` : ""; }).join("")
+      : `<div class="empty" style="margin-top:20px">Liste ist leer. Im Kühlschrank-Bereich kannst du fehlende Zutaten eines Rezepts mit einem Tipp hinzufügen.</div>`}
+    ${done.length ? `<h3>Im Wagen (${done.length})</h3><div class="card" style="padding:6px 10px">${done.map(row).join("")}</div>
+      <button class="btn full" id="shopDone" style="margin-top:4px">✅ Eingekauft: in den Kühlschrank & von der Liste</button>` : ""}`;
+  bindEssenSeg();
+  const inp = $("#shopIn"), sug = $("#shopSug");
+  const addItem = (name, id) => { name = (name||"").trim(); if (!name) return;
+    if (!id){ const f = Object.entries(P30_INGR).find(([k, v]) => norm(v[0]) === norm(name)); if (f) id = f[0]; }
+    S.shop.push({ id:uid(), ingr:id || null, name: id ? P30_INGR[id][0] : name, sec: id ? P30_INGR[id][1] : "Sonstiges", done:false }); save(); render(); setTimeout(() => { const i = $("#shopIn"); if (i) i.focus(); }, 30); };
+  inp.oninput = () => { const q = norm(inp.value.trim()); if (q.length < 2){ sug.innerHTML = ""; return; }
+    const m = Object.entries(P30_INGR).filter(([k, v]) => norm(v[0]).includes(q)).slice(0, 6);
+    sug.innerHTML = m.map(([k, v]) => `<button data-sug="${k}">${esc(v[0])}</button>`).join("");
+    sug.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => addItem(null, b.dataset.sug)); };
+  inp.onkeydown = e => { if (e.key === "Enter") addItem(inp.value); };
+  $("#shopAdd").onclick = () => addItem(inp.value);
+  document.querySelectorAll("[data-sck]").forEach(b => b.onclick = () => { const x = S.shop.find(y => y.id === b.dataset.sck); x.done = !x.done; save(); const y = window.scrollY; render(); window.scrollTo(0, y); });
+  document.querySelectorAll("[data-sdel]").forEach(b => b.onclick = () => { S.shop = S.shop.filter(y => y.id !== b.dataset.sdel); save(); render(); });
+  document.querySelectorAll("[data-sof]").forEach(b => b.onclick = () => { const x = S.shop.find(y => y.id === b.dataset.sof); offerSheet(x.ingr || ("n:" + x.name), x.name); });
+  const sd = $("#shopDone"); if (sd) sd.onclick = () => { for (const x of S.shop) if (x.done && x.ingr) S.fridge[x.ingr] = true; S.shop = S.shop.filter(x => !x.done); toast("🧊 Im Kühlschrank eingeräumt"); save(); render(); };
 }
 
 // ---------- Start ----------

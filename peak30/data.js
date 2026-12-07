@@ -248,3 +248,91 @@ window.P30_RECIPES = {
     schritte:["Hähnchen marinieren, auf ein Blech legen, 200 °C ca. 20–22 Min. backen (Kerntemperatur 75 °C).","Reis kochen und abkühlen lassen.","Hähnchen in Scheiben schneiden.","Pro Box: ca. 200 g Hähnchen, 80 g Reis (roh gewogen ≈ 220 g gekocht), Gemüse.","Im Kühlschrank 3–4 Tage haltbar."],
     tipp:"Die Notfall-Mahlzeit gegen „keine Lust zu kochen“ und gegen Lieferando." }
 };
+
+// ---------- Küche: Zutaten, die man im Kühlschrank/Vorrat hat ----------
+// id: [Name, Abteilung]. Salz, Pfeffer, Gewürze und Öl setzen die Rezepte als vorhanden voraus.
+window.P30_INGR = {
+  haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"],
+  gefwurst:["Geflügel-Bratwurst","Fleisch & Wurst"], gefwuerstchen:["Geflügelwürstchen","Fleisch & Wurst"], putenschinken:["Putenschinken/Aufschnitt","Fleisch & Wurst"],
+  eier:["Eier","Kühlregal"], skyr:["Skyr","Kühlregal"], joghurt:["Joghurt 1,5 %","Kühlregal"], milch:["Milch 1,5 %","Kühlregal"],
+  kaeselight:["Light-Käse (gerieben/Scheiben)","Kühlregal"], mozza:["Mozzarella light","Kühlregal"], frischkaese:["Frischkäse light","Kühlregal"], butter:["Butter/Rama","Kühlregal"],
+  tomaten:["Tomaten","Obst & Gemüse"], gurke:["Gurke","Obst & Gemüse"], paprika:["Paprika","Obst & Gemüse"], zwiebel:["Zwiebeln","Obst & Gemüse"],
+  knoblauch:["Knoblauch","Obst & Gemüse"], salat:["Eisbergsalat","Obst & Gemüse"], karotten:["Karotten","Obst & Gemüse"], kartoffeln:["Kartoffeln","Obst & Gemüse"], banane:["Bananen","Obst & Gemüse"],
+  wraps:["Wraps","Brot & Backwaren"], fladenbrot:["Fladenbrot","Brot & Backwaren"], burgerbr:["Burgerbrötchen","Brot & Backwaren"], toast:["Toast","Brot & Backwaren"],
+  reis:["Reis","Vorrat"], nudeln:["Nudeln","Vorrat"], haferflocken:["Haferflocken","Vorrat"], passiert:["Passierte Tomaten","Vorrat"], tomatensosse:["Tomatensoße (Glas)","Vorrat"],
+  tomatenmark:["Tomatenmark","Vorrat"], bohnen:["Kidneybohnen (Dose)","Vorrat"], mais:["Mais (Dose)","Vorrat"], kokos:["Kokosmilch light","Vorrat"], paniermehl:["Paniermehl/Cornflakes","Vorrat"],
+  sojasosse:["Sojasoße","Vorrat"], ketchup:["Ketchup","Vorrat"], gewuerzgurken:["Gewürzgurken","Vorrat"], popcorn:["Popcorn-Mais","Vorrat"],
+  beeren:["Beeren (TK)","Tiefkühl"], whey:["Whey","Sonstiges"]
+};
+window.P30_SECTIONS = ["Obst & Gemüse","Fleisch & Wurst","Kühlregal","Brot & Backwaren","Vorrat","Tiefkühl","Sonstiges"];
+
+// Welche Zutaten ein Gericht braucht ("a|b" = eins von beiden reicht)
+window.P30_NEEDS = {
+  "Dönerteller light (selbst, Airfryer-Hähnchen + Salat + Skyr-Soße)": ["haehnchen|schenkel","skyr","salat","tomaten","gurke"],
+  "Döner light im Fladenbrot (selbst)": ["haehnchen|schenkel","fladenbrot","skyr","salat","tomaten"],
+  "Smash Burger light + Airfryer-Pommes": ["rindhack","burgerbr","kaeselight","kartoffeln","salat","skyr"],
+  "Butter Chicken light + 80 g Reis": ["haehnchen","passiert","joghurt|skyr","reis","zwiebel"],
+  "Curry-Reis-Chicken light": ["haehnchen","reis","kokos","paprika","zwiebel"],
+  "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack","passiert","nudeln","zwiebel","karotten"],
+  "Nudel-Schinken-Auflauf light": ["nudeln","putenschinken","eier","milch","kaeselight"],
+  "Currywurst (Geflügel) + Airfryer-Pommes": ["gefwurst","kartoffeln","ketchup|passiert"],
+  "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack","wraps","bohnen","mais","paprika","kaeselight"],
+  "Wrap-Pizza mit Hähnchen": ["wraps","tomatensosse|passiert","mozza","haehnchen|putenschinken"],
+  "Nudeln mit Tomatensoße + Geflügelwürstchen": ["nudeln","tomatensosse|passiert","gefwuerstchen"],
+  "Meal-Prep-Box Hähnchen + Reis + Gemüse": ["haehnchen","reis","paprika","gurke"],
+  "Rührei-Wrap mit Käse": ["eier","wraps","kaeselight","paprika"],
+  "Hähnchen-Reis-Pfanne": ["haehnchen","reis","paprika","zwiebel","sojasosse"],
+  "Skyr-Bowl mit Beeren & Haferflocken": ["skyr","beeren|banane","haferflocken"],
+  "Ofen-Hähnchen mit Kartoffeln": ["schenkel|haehnchen","kartoffeln","paprika","zwiebel"],
+  "Chili con Carne light + Reis": ["rindhack","bohnen","mais","passiert","paprika","reis"],
+  "Überbackener Schinken-Toast (3 Scheiben)": ["toast","putenschinken","kaeselight","tomaten"],
+  "Omelett mit Schinken & Käse": ["eier","putenschinken","kaeselight"],
+  "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": ["haehnchen","nudeln","passiert","frischkaese"],
+  "Hack-Kartoffel-Pfanne": ["rindhack","kartoffeln","paprika","zwiebel"],
+  "Protein-Pancakes (Hafer, Ei, Banane)": ["haferflocken","eier","banane","skyr"],
+  "Hähnchen-Quesadilla": ["wraps","haehnchen","kaeselight","mais","paprika"],
+  "Airfryer-Nuggets + Pommes": ["haehnchen","eier","paniermehl","kartoffeln"]
+};
+
+// Neue Gerichte (deine Portion): [Name, kcal, Eiweiß, Kategorie, Hinweis]
+window.P30_DISHES.push(
+  ["Rührei-Wrap mit Käse", 520, 35, "m", "Rezept"],
+  ["Hähnchen-Reis-Pfanne", 620, 55, "m", "Rezept"],
+  ["Skyr-Bowl mit Beeren & Haferflocken", 390, 40, "m", "Rezept"],
+  ["Ofen-Hähnchen mit Kartoffeln", 650, 50, "m", "Rezept"],
+  ["Chili con Carne light + Reis", 650, 52, "m", "Rezept"],
+  ["Überbackener Schinken-Toast (3 Scheiben)", 450, 35, "m", "Rezept"],
+  ["Omelett mit Schinken & Käse", 420, 40, "m", "Rezept"],
+  ["Hähnchen-Nudeln in Tomaten-Frischkäse-Soße", 700, 58, "m", "Rezept"],
+  ["Hack-Kartoffel-Pfanne", 650, 45, "m", "Rezept"],
+  ["Protein-Pancakes (Hafer, Ei, Banane)", 480, 35, "m", "Rezept"],
+  ["Hähnchen-Quesadilla", 600, 50, "m", "Rezept"],
+  ["Airfryer-Nuggets + Pommes", 700, 55, "m", "Rezept"]
+);
+
+Object.assign(window.P30_RECIPES, {
+  "Rührei-Wrap mit Käse": { zeit:"10 Min.", zutaten:["3 Eier pro Person","1 Wrap pro Person","30 g Light-Reibekäse","½ Paprika, gewürfelt","Salz, Pfeffer, Schnittlauch"],
+    schritte:["Paprika kurz in der Pfanne anbraten.","Eier verquirlen, salzen, in die Pfanne, unter Rühren stocken lassen.","Wrap kurz in einer zweiten Pfanne warm machen, Käse drauf.","Rührei drauf, einrollen, halbieren."], tipp:"Perfekt als Frühstück mit deiner Frau, 35 g Eiweiß in 10 Minuten." },
+  "Hähnchen-Reis-Pfanne": { zeit:"25 Min.", zutaten:["800 g Hähnchenbrust","320 g Reis (roh)","2 Paprika, 1 Zwiebel","4 EL Sojasoße, 1 EL Öl, Knoblauch, Paprikapulver","Optional: Mais, Frühlingszwiebeln"],
+    schritte:["Reis kochen.","Hähnchen würfeln, in heißem Öl rundherum anbraten, rausnehmen.","Zwiebel und Paprika anbraten, Knoblauch dazu.","Reis und Hähnchen dazugeben, mit Sojasoße und Paprika würzen, 2 Min. braten."], tipp:"Schmeckt am nächsten Tag noch besser, gut zum Vorkochen." },
+  "Skyr-Bowl mit Beeren & Haferflocken": { zeit:"3 Min.", zutaten:["300 g Skyr","40 g Haferflocken","100 g Beeren (TK, aufgetaut) oder 1 Banane","Optional: Zero-Sirup oder 1 TL Honig, Zimt"],
+    schritte:["Skyr in eine Schüssel, glatt rühren (optional mit Sirup).","Haferflocken und Obst drauf, Zimt drüber."], tipp:"Der beste Snack gegen Heißhunger: 40 g Eiweiß, macht lange satt." },
+  "Ofen-Hähnchen mit Kartoffeln": { zeit:"50 Min. (davon 40 im Ofen)", zutaten:["8 Hähnchenschenkel ohne Haut (oder Brust)","1,5 kg Kartoffeln","2 Paprika, 2 Zwiebeln","2 EL Öl, Paprika edelsüß, Knoblauch, Rosmarin, Salz, Pfeffer"],
+    schritte:["Ofen auf 200 °C Umluft.","Kartoffeln vierteln, Paprika und Zwiebeln grob schneiden.","Alles mit Öl und Gewürzen auf dem Blech mischen, Hähnchen obendrauf legen und würzen.","35–40 Min. backen, bis die Kartoffeln knusprig sind."], tipp:"Ein Blech, wenig Abwasch. Du: 2 Schenkel und ca. 300 g Kartoffeln." },
+  "Chili con Carne light + Reis": { zeit:"35 Min.", zutaten:["800 g Rinderhack 5 %","1 Dose Kidneybohnen, 1 Dose Mais","800 g passierte Tomaten, 2 EL Tomatenmark","2 Paprika, 1 Zwiebel, 2 Knoblauchzehen","Gewürz: 2 TL Paprika, 2 TL Kreuzkümmel, Chili, Salz, etwas Kakao (optional)","Reis (du: 80 g roh)"],
+    schritte:["Hack krümelig anbraten, Zwiebel, Knoblauch, Paprika dazu.","Gewürze und Tomatenmark kurz mitrösten.","Tomaten, Bohnen und Mais dazu, 20 Min. köcheln.","Reis kochen. Für Kinder Chili erst am Ende in deine Portion."], tipp:"Bohnen machen extra satt. Mit einem Klecks Skyr statt Sour Cream." },
+  "Überbackener Schinken-Toast (3 Scheiben)": { zeit:"12 Min.", zutaten:["3 Scheiben Toast pro Person","3 Scheiben Putenschinken","3 Scheiben Light-Käse","Tomatenscheiben, Oregano"],
+    schritte:["Toast belegen: Schinken, Tomate, Käse, Oregano.","Airfryer 180 °C ca. 5–6 Min. oder Ofen 200 °C ca. 8 Min."], tipp:"Schnelles Abendessen für alle, die Kinder lieben es." },
+  "Omelett mit Schinken & Käse": { zeit:"10 Min.", zutaten:["4 Eier (oder 2 Eier + 100 g Eiklar)","60 g Putenschinken","30 g Light-Käse","Optional: Paprika, Tomate, Schnittlauch"],
+    schritte:["Eier verquirlen, salzen, pfeffern.","In einer beschichteten Pfanne bei mittlerer Hitze stocken lassen.","Schinken und Käse auf eine Hälfte, zusammenklappen, 1 Min. ziehen lassen."], tipp:"Mit einem Brötchen dazu wird's ein volles Frühstück." },
+  "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": { zeit:"25 Min.", zutaten:["800 g Hähnchenbrust","500 g Nudeln (du: 80 g)","500 g passierte Tomaten","150 g Frischkäse light","Knoblauch, Italienische Kräuter, Salz, Pfeffer"],
+    schritte:["Nudeln kochen.","Hähnchen würfeln und anbraten, Knoblauch dazu.","Tomaten dazu, 5 Min. köcheln, Frischkäse einrühren, würzen.","Mit den Nudeln mischen."], tipp:"Schmeckt wie Sahnesoße, hat aber einen Bruchteil der Kalorien." },
+  "Hack-Kartoffel-Pfanne": { zeit:"35 Min.", zutaten:["600 g Rinderhack 5 %","1,2 kg Kartoffeln","2 Paprika, 1 Zwiebel","Paprika, Salz, Pfeffer, 1 EL Öl","Optional: 50 g Light-Käse oben drauf"],
+    schritte:["Kartoffeln würfeln, 10 Min. vorkochen (oder Airfryer 15 Min.).","Hack krümelig anbraten, Zwiebel und Paprika dazu.","Kartoffeln dazu, alles zusammen knusprig braten, würzen."], tipp:"Ein-Pfannen-Essen, das die ganze Familie mag." },
+  "Protein-Pancakes (Hafer, Ei, Banane)": { zeit:"15 Min.", zutaten:["60 g Haferflocken","2 Eier","1 Banane","100 g Skyr","1 TL Backpulver, Prise Salz, Zimt","Topping: Skyr, Beeren"],
+    schritte:["Alles mit einer Gabel zerdrücken und gut verrühren (ohne Mixer: Banane erst zerdrücken).","5 Min. ziehen lassen.","Kleine Pancakes in einer beschichteten Pfanne bei mittlerer Hitze von beiden Seiten backen.","Mit Skyr und Beeren servieren."], tipp:"Süßes Frühstück, das trotzdem Eiweiß liefert." },
+  "Hähnchen-Quesadilla": { zeit:"20 Min.", zutaten:["2 Wraps pro Person","150 g gegartes Hähnchen (z. B. vom Meal-Prep)","40 g Light-Reibekäse","Mais, Paprika","Skyr-Dip mit Knoblauch"],
+    schritte:["Hähnchen klein schneiden, mit Mais und Paprika mischen, würzen.","Auf einen Wrap verteilen, Käse drüber, zweiten Wrap drauf.","Auf dem Optigrill 3–4 Min. oder in der Pfanne von beiden Seiten knusprig braten.","In Stücke schneiden, mit Skyr-Dip."], tipp:"Restehähnchen wird zum Fast-Food-Gefühl." },
+  "Airfryer-Nuggets + Pommes": { zeit:"35 Min.", zutaten:["800 g Hähnchenbrust","2 Eier","100 g Paniermehl oder zerdrückte Cornflakes","Paprika, Knoblauchpulver, Salz","1,5 kg Kartoffeln für Pommes"],
+    schritte:["Pommes im Airfryer starten (siehe Smash Burger).","Hähnchen in Stücke schneiden, würzen.","Erst durchs Ei, dann durchs Paniermehl ziehen.","Im Airfryer bei 200 °C ca. 10–12 Min., einmal wenden, leicht mit Öl besprühen."], tipp:"Wie Nuggets vom Fast-Food-Laden, aber mit einem Drittel des Fetts. Kinder-Hit." }
+});
