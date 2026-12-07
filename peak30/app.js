@@ -92,6 +92,24 @@ function weekAvg(endKey){
 }
 function latestAvg(){ const ks = Object.keys(S.weights).sort(); return ks.length ? weekAvg(ks[ks.length-1]) : null; }
 
+// Minus-XP für abgeschlossene Tage (ab Einführung der Regel, nicht rückwirkend)
+function dayPenalty(k){
+  const d = peekDay(k), t = totals(k), g = goalKcal(k), out = [];
+  if (!t.n) out.push(["Nichts eingetragen", 30]);
+  else if (t.kcal > g + 100) out.push(["Kalorien über dem Ziel", 20]);
+  if (d.w < S.settings.water) out.push(["Wasserziel verpasst", 10]);
+  if (!d.kr) out.push(["Kreatin vergessen", 5]);
+  return out;
+}
+function penaltyKeys(){
+  const out = [], y = addDays(dayKey(), -1);
+  if (!S.stats.penaltyFrom) return out;
+  for (let k = S.stats.penaltyFrom; k <= y; k = addDays(k, 1)) out.push(k);
+  return out;
+}
+function totalPenalty(){ let x = 0; for (const k of penaltyKeys()) for (const p of dayPenalty(k)) x += p[1]; return x; }
+function sumP(list){ return list.reduce((a, p) => a + p[1], 0); }
+
 const ACH = [
   ["🍽️","Erster Eintrag", () => Object.values(S.days).some(d => d.e.length)],
   ["📷","Erster Scan", () => S.stats.scans >= 1],
@@ -110,6 +128,7 @@ const ACH = [
   ["🥈","−3 kg", () => { const a = latestAvg(); return a && S.settings.startWeight - a >= 3; }],
   ["🥇","−5 kg", () => { const a = latestAvg(); return a && S.settings.startWeight - a >= 5; }],
   ["🏁","Zielgewicht", () => { const a = latestAvg(); return a && a <= S.settings.goalWeight; }],
+  ["📸","Fotos 4 Wochen", () => Object.keys(S.photoWeeks||{}).length >= 4],
   ["💾","Backup gemacht", () => !!S.stats.lastBackup],
   ["🌙","Küche zu (7 Tage)", () => (S.stats.closedDays||0) >= 7]
 ];
@@ -121,7 +140,9 @@ function totalXP(){
   x += Object.keys(S.weights).length * 10;
   x += Object.keys(S.waists).length * 15;
   x += achGot().length * 50;
-  return x;
+  x += Object.keys(S.photoWeeks || {}).length * 20;
+  x -= totalPenalty();
+  return Math.max(0, x);
 }
 const lvlNeed = L => 50*L*(L-1);
 function levelOf(xp){ let L = 1; while (xp >= lvlNeed(L+1)) L++; return L; }
@@ -144,6 +165,7 @@ function commit(){
   save();
   const { xp, L } = header();
   if (xp > S.xpSeen) toast("+" + (xp - S.xpSeen) + " XP");
+  else if (xp < S.xpSeen) toast("−" + (S.xpSeen - xp) + " XP", "minus");
   if (L > S.lvlSeen) setTimeout(() => toast("LEVEL " + L + "! " + titleOf(L), "lvlup"), 300);
   S.xpSeen = xp; S.lvlSeen = Math.max(S.lvlSeen, L); save();
   render();
@@ -185,6 +207,13 @@ function vHeute(){
   }
   const bk = S.stats.lastBackup ? (Date.now()-new Date(S.stats.lastBackup))/864e5 : 99;
   if (bk > 7 && Object.keys(S.days).length > 2) banners += `<div class="banner warn">💾 Zeit für ein Backup. <a href="#" id="goBk">Jetzt sichern</a></div>`;
+  const yk = addDays(k, -1);
+  if (S.stats.penaltyFrom && yk >= S.stats.penaltyFrom){
+    const pen = dayPenalty(yk);
+    if (pen.length) banners += `<div class="banner bad">📉 Gestern −${sumP(pen)} XP: ${pen.map(p => p[0]).join(", ")}</div>`;
+    else banners += `<div class="banner ok">🏅 Gestern alles geschafft, keine Minus-XP!</div>`;
+  }
+  if (parseKey(k).getDay() === 0 && !(S.photoWeeks||{})[weekKey(calKey())]) banners += `<div class="banner warn">📸 Fotowoche: Mach heute dein Fortschrittsfoto unter „Körper“ (+20 XP).</div>`;
   if (parseKey(k).getDay() === 0) banners += `<div class="banner ok">🍕 Sonntag = Bestelltag: heute ${fmt(st.kcalSun)} kcal.</div>`;
 
   const gs = st.glass || 320, glasses = Math.ceil(st.water/gs), filled = Math.min(glasses, Math.floor(d.w/gs));
@@ -450,6 +479,62 @@ async function scanSheet(){
   }
 }
 
+// ---------- Fotos (lokal in IndexedDB) ----------
+function weekKey(k){ const d = parseKey(k); const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn); const y = new Date(Date.UTC(t.getUTCFullYear(),0,1));
+  return t.getUTCFullYear() + "-W" + pad(Math.ceil(((t - y)/864e5 + 1)/7)); }
+const PDB = {
+  db:null,
+  open(){ if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => { const r = indexedDB.open("peak30-photos", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("photos", { keyPath:"id" });
+      r.onsuccess = () => { this.db = r.result; res(this.db); }; r.onerror = () => rej(r.error); }); },
+  async tx(mode, fn){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction("photos", mode); const st = t.objectStore("photos");
+    const out = fn(st); t.oncomplete = () => res(out && out.result !== undefined ? out.result : out); t.onerror = () => rej(t.error); }); },
+  put(rec){ return this.tx("readwrite", st => st.put(rec)); },
+  del(id){ return this.tx("readwrite", st => st.delete(id)); },
+  all(){ return this.tx("readonly", st => st.getAll()); }
+};
+function shrinkImage(file, maxW){
+  return new Promise((res, rej) => { const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => { const sc = Math.min(1, maxW / img.width); const c = document.createElement("canvas");
+      c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); c.toBlob(b => b ? res(b) : rej(new Error("Bild")), "image/jpeg", 0.82); };
+    img.onerror = () => rej(new Error("Bild konnte nicht gelesen werden")); img.src = url; });
+}
+let photoPose = "Vorne", photoUrls = [];
+async function renderPhotos(){
+  const box = $("#photoBox"); if (!box) return;
+  photoUrls.forEach(u => URL.revokeObjectURL(u)); photoUrls = [];
+  let list = []; try { list = await PDB.all(); } catch(e){ box.innerHTML = `<div class="empty">Fotos sind hier nicht verfügbar.</div>`; return; }
+  if (!list.length){ box.innerHTML = `<div class="empty">Noch keine Fotos. Jeden Sonntag: vorne, seitlich, hinten. Gleiches Licht, gleiche Stelle.</div>`; return; }
+  list.sort((a,b) => b.date.localeCompare(a.date) || a.pose.localeCompare(b.pose));
+  const byDate = {}; for (const p of list) (byDate[p.date] = byDate[p.date] || []).push(p);
+  const first = {}; for (const p of list.slice().reverse()) if (!first[p.pose]) first[p.pose] = p;
+  const u = b => { const x = URL.createObjectURL(b); photoUrls.push(x); return x; };
+  box.innerHTML = Object.entries(byDate).map(([dt, ps]) => `<div class="mut small" style="margin:10px 2px 6px">${parseKey(dt).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit",year:"numeric"})}</div>
+    <div class="grid3">${ps.map(p => `<div class="ph" data-ph="${p.id}"><img src="${u(p.blob)}" alt=""><span>${esc(p.pose)}</span></div>`).join("")}</div>`).join("");
+  box.querySelectorAll("[data-ph]").forEach(el => el.onclick = () => {
+    const p = list.find(x => x.id === el.dataset.ph), f = first[p.pose];
+    openSheet(`<h2>${esc(p.pose)} · ${parseKey(p.date).toLocaleDateString("de-DE")}</h2>
+      ${f && f.id !== p.id ? `<div class="grid2"><div><div class="mut small">Start ${parseKey(f.date).toLocaleDateString("de-DE")}</div><img class="phbig" src="${u(f.blob)}"></div><div><div class="mut small">Jetzt</div><img class="phbig" src="${u(p.blob)}"></div></div>` : `<img class="phbig" src="${u(p.blob)}">`}
+      <div class="row" style="margin-top:12px"><button class="btn sec" id="phClose" style="flex:2">Schließen</button><button class="btn bad" id="phDel" style="flex:1">Löschen</button></div>`);
+    $("#phClose").onclick = closeSheet;
+    $("#phDel").onclick = async () => { if (!confirm("Foto löschen?")) return; await PDB.del(p.id);
+      const rest = (await PDB.all()).filter(x => weekKey(x.date) === weekKey(p.date));
+      if (!rest.length && S.photoWeeks) delete S.photoWeeks[weekKey(p.date)];
+      closeSheet(); commit(); };
+  });
+}
+async function addPhoto(file){
+  try {
+    const blob = await shrinkImage(file, 1080), date = calKey();
+    await PDB.put({ id:uid(), date, pose:photoPose, blob });
+    (S.photoWeeks || (S.photoWeeks = {}))[weekKey(date)] = true;
+    toast("📸 Foto gespeichert"); commit();
+  } catch(e){ toast("Foto fehlgeschlagen: " + (e && e.message || e)); }
+}
+
 // ---------- Körper ----------
 function vKoerper(){
   const st = S.settings, wk = Object.keys(S.weights).sort(), ck = Object.keys(S.waists).sort();
@@ -474,11 +559,23 @@ function vKoerper(){
       ${ck.length ? `<div style="font-weight:800;font-size:22px">${S.waists[ck[ck.length-1]]} cm</div>
         <div class="mut small">${ck.length>1 ? "Erste Messung: " + S.waists[ck[0]] + " cm · " + r1(S.waists[ck[ck.length-1]]-S.waists[ck[0]]).toLocaleString("de-DE") + " cm" : "Erste Messung gespeichert"}</div>` : `<div class="empty">Noch keine Messung. Maßband auf Nabelhöhe, morgens.</div>`}
     </div>
+    <h3>📸 Fortschrittsfotos (1× pro Woche)</h3>
+    <div class="card">
+      <div class="seg" id="poseSeg">${["Vorne","Seite","Hinten"].map(x => `<button class="${x===photoPose?"on":""}" data-pose="${x}">${x}</button>`).join("")}</div>
+      <button class="btn full" id="phAdd">📷 Foto aufnehmen / auswählen</button>
+      <input type="file" id="phFile" accept="image/*" style="display:none">
+      <div class="mut small" style="margin-top:8px">${(S.photoWeeks||{})[weekKey(calKey())] ? "✅ Diese Woche erledigt." : "Diese Woche noch kein Foto (+20 XP)."} Fotos bleiben nur auf diesem Gerät.</div>
+      <div id="photoBox"></div>
+    </div>
     <h3>Letzte Einträge</h3>
     <div class="card">${wk.slice(-10).reverse().map(k => `<div class="entry"><div class="nm">${parseKey(k).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}</div>
       <div class="kc">${String(S.weights[k]).replace(".",",")} kg</div><button class="del" data-dw="${k}">✕</button></div>`).join("") || `<div class="empty">Wieg dich morgens nach dem Klo.</div>`}</div>`;
   $("#wAdd").onclick = () => numberSheet("Gewicht heute (kg)", S.weights[today] || "", v => { if (v>30 && v<250){ S.weights[today] = r1(v); commit(); } });
   $("#cAdd").onclick = () => numberSheet("Bauchumfang (cm)", S.waists[today] || "", v => { if (v>40 && v<200){ S.waists[today] = r1(v); commit(); } });
+  document.querySelectorAll("#poseSeg button").forEach(b => b.onclick = () => { photoPose = b.dataset.pose; document.querySelectorAll("#poseSeg button").forEach(x => x.classList.toggle("on", x === b)); });
+  $("#phAdd").onclick = () => $("#phFile").click();
+  $("#phFile").onchange = e => { const f = e.target.files[0]; if (f) addPhoto(f); e.target.value = ""; };
+  renderPhotos();
   document.querySelectorAll("[data-dw]").forEach(b => b.onclick = () => { delete S.weights[b.dataset.dw]; commit(); });
 }
 function chartWeight(keys){
@@ -533,7 +630,15 @@ function vLevel(){
       ${quest(d.w>=S.settings.water, "Wasser " + fmt(S.settings.water) + " ml", 20)}
       ${quest(d.st>=S.settings.steps, fmt(S.settings.steps) + " Schritte", 20)}
       ${quest(!!d.kr, "Kreatin genommen", 10)}
-      <div class="mut small" style="margin-top:8px">Bonus: Wiegen +10 · Bauch messen +15 · Erfolg +50</div>
+      <div class="mut small" style="margin-top:8px">Bonus: Wiegen +10 · Bauch messen +15 · Wochenfoto +20 · Erfolg +50</div>
+    </div>
+    <h3>Minus-XP (wird nachts abgerechnet)</h3>
+    <div class="card">
+      <div class="entry"><span>📭</span><div class="nm">Nichts eingetragen</div><div class="kc" style="color:var(--bad)">−30</div></div>
+      <div class="entry"><span>🍔</span><div class="nm">Über dem Kalorienziel (+100 kcal Puffer)</div><div class="kc" style="color:var(--bad)">−20</div></div>
+      <div class="entry"><span>💧</span><div class="nm">Wasserziel verpasst</div><div class="kc" style="color:var(--bad)">−10</div></div>
+      <div class="entry"><span>💊</span><div class="nm">Kreatin vergessen</div><div class="kc" style="color:var(--bad)">−5</div></div>
+      <div class="mut small" style="margin-top:8px">Bisher insgesamt: −${fmt(totalPenalty())} XP. Dein Level kann dadurch auch sinken.</div>
     </div>
     <div class="card mut small">Die Serie reißt nur, wenn du <b>zwei Tage hintereinander</b> über dem Ziel liegst oder nichts einträgst. Ein Ausrutscher ist erlaubt.</div>
     ${cd}
@@ -550,7 +655,7 @@ function vMehr(){
     <h2>Mehr</h2>
     <div class="card">
       <div style="font-weight:800;margin-bottom:4px">💾 Backup</div>
-      <div class="mut small">Deine Daten liegen nur auf diesem Handy. Sichere sie jede Woche in „Dateien“/iCloud. Letztes Backup: ${S.stats.lastBackup ? new Date(S.stats.lastBackup).toLocaleDateString("de-DE") : "noch nie"}.</div>
+      <div class="mut small">Deine Daten liegen nur auf diesem Handy (Fotos sind nicht im Backup). Sichere sie jede Woche in „Dateien“/iCloud. Letztes Backup: ${S.stats.lastBackup ? new Date(S.stats.lastBackup).toLocaleDateString("de-DE") : "noch nie"}.</div>
       <div class="grid2" style="margin-top:12px"><button class="btn" id="bkOut">Sichern</button><button class="btn sec" id="bkIn">Wiederherstellen</button></div>
       <input type="file" id="bkFile" accept="application/json,.json" style="display:none">
     </div>
@@ -658,7 +763,7 @@ async function scheduleReminders(loud){
     if (kr) list.push({ id:203, title:"💊 Kreatin", body:"5 g mit einem Glas Wasser. +10 XP", actionTypeId:"CREATINE", extra:{ type:"creatine" }, schedule:{ on:{ hour:kr.h, minute:kr.m }, allowWhileIdle:true } });
     const w = parseTimes(S.rem.weigh)[0];
     if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
-    if (S.rem.sundayWaist) list.push({ id:202, title:"📏 Sonntag: Bauch messen", body:"Maßband auf Nabelhöhe. +15 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
+    if (S.rem.sundayWaist) list.push({ id:202, title:"📏📸 Sonntag: Bauch messen + Wochenfoto", body:"Maßband auf Nabelhöhe, dann 3 Fotos unter „Körper“. +35 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
     if (list.length) await LN.schedule({ notifications:list });
     if (loud) toast("🔔 " + list.length + " Erinnerungen aktiv");
   } catch(e){ if (loud) toast("Erinnerungen fehlgeschlagen: " + (e && e.message || e)); }
@@ -709,6 +814,7 @@ if (STEPS){
     S.stats.closedDays = (S.stats.closedDays||0) + 1;
   S.stats.closedChecked = y; save();
 })();
+if (!S.stats.penaltyFrom){ S.stats.penaltyFrom = dayKey(); save(); }
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
