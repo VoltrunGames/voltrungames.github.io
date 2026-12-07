@@ -248,7 +248,7 @@ function vHeute(){
 
   const gs = st.glass || 320, glasses = Math.ceil(st.water/gs), filled = Math.min(glasses, Math.floor(d.w/gs));
   const entries = d.e.slice().reverse().map(e => `
-    <div class="entry"><span class="dot" style="background:${CAT[e.cat].c}"></span>
+    <div class="entry tap" data-edit="${e.id}"><span class="dot" style="background:${CAT[e.cat].c}"></span>
       <div class="nm"><div>${esc(e.name)}</div><div class="mut small">${esc(e.t||"")}${e.g?" · "+r0(e.g)+" g":""} · ${r0(e.p)} g Eiweiß</div></div>
       <div class="kc">${fmt(e.kcal)}</div><button class="del" data-del="${e.id}">✕</button></div>`).join("");
 
@@ -294,9 +294,44 @@ function vHeute(){
   if (STEPS) $("#stSync").onclick = () => syncSteps(true);
   else $("#stEdit").onclick = () => numberSheet("Schritte heute", d.st || "", v => { day(k).st = r0(v); commit(); });
   const gb = $("#goBk"); if (gb) gb.onclick = e => { e.preventDefault(); go("mehr"); };
-  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-    const dd = day(k); dd.e = dd.e.filter(e => e.id !== b.dataset.del); commit();
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = ev => {
+    ev.stopPropagation(); const dd = day(k); dd.e = dd.e.filter(e => e.id !== b.dataset.del); commit();
   });
+  document.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => editEntry(k, el.dataset.edit));
+}
+
+// Eintrag bearbeiten: Menge skaliert kcal/Eiweiß mit, oder Werte direkt ändern
+function editEntry(k, id){
+  const d = day(k), e = d.e.find(x => x.id === id); if (!e) return;
+  let cat = e.cat;
+  const base = { g:e.g || 0, portions:e.portions || 0, kcal:e.kcal, p:e.p };
+  const hasG = base.g > 0, hasP = !hasG && base.portions > 0;
+  openSheet(`<h2>Eintrag bearbeiten</h2>
+    <label>Name</label><input id="eName" value="${esc(e.name)}">
+    ${hasG ? `<label>Menge (g) – kcal und Eiweiß rechnen sich mit</label><input id="eAmt" type="number" inputmode="decimal" value="${r0(base.g)}">`
+      : hasP ? `<label>Portionen – kcal und Eiweiß rechnen sich mit</label><input id="eAmt" type="number" inputmode="decimal" step="0.5" value="${base.portions}">` : ""}
+    <div class="grid2"><div><label>kcal</label><input id="eK" type="number" inputmode="numeric" value="${r0(e.kcal)}"></div>
+      <div><label>Eiweiß (g)</label><input id="eP" type="number" inputmode="decimal" value="${r1(e.p)}"></div></div>
+    <label>Uhrzeit</label><input id="eT" type="time" value="${esc(e.t || "")}">
+    <label>Kategorie</label>${catSeg("ecs", cat)}
+    <button class="btn full" id="eSave" style="margin-top:14px">Speichern</button>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="eAgain" style="flex:1">🔁 Nochmal essen</button><button class="btn bad" id="eDel" style="flex:1">Löschen</button></div>`);
+  bindSeg("ecs", c => cat = c);
+  const num = id => parseFloat(String($(id).value).replace(",", "."));
+  const amt = $("#eAmt");
+  const exK = e.exK || 0, exP = e.exP || 0;
+  if (amt) amt.oninput = () => { const v = num("#eAmt"), b = hasG ? base.g : base.portions; if (v > 0 && b > 0){ $("#eK").value = r0((base.kcal - exK) * v / b + exK); $("#eP").value = r1((base.p - exP) * v / b + exP); } };
+  $("#eSave").onclick = () => {
+    const kc = num("#eK"); if (!(kc >= 0)) return toast("Bitte kcal eingeben");
+    e.name = $("#eName").value.trim() || e.name; e.kcal = r0(kc); e.p = r1(num("#eP") || 0); e.cat = cat; e.t = $("#eT").value || e.t;
+    if (amt){ const v = num("#eAmt"); if (v > 0){ if (hasG) e.g = v; else e.portions = v; } }
+    closeSheet(); toast("✓ Gespeichert"); commit();
+  };
+  $("#eDel").onclick = () => { d.e = d.e.filter(x => x.id !== id); closeSheet(); commit(); };
+  $("#eAgain").onclick = () => {
+    const c = Object.assign({}, e, { id:uid(), t:new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"}) });
+    day(dayKey()).e.push(c); closeSheet(); toast("✓ Nochmal eingetragen"); commit();
+  };
 }
 
 function numberSheet(title, val, cb){
@@ -415,7 +450,7 @@ function logEntry(it, amount, extra, label){
   if (it.dish){ e.kcal = it.kcal*amount; e.p = it.p*amount; e.portions = amount; }
   else { e.kcal = it.kcal100*amount/100; e.p = it.p100*amount/100; e.g = amount; }
   if (label) e.name += " · " + label;
-  if (extra && extra.kcal){ e.kcal += extra.kcal; e.p += extra.p; e.name += " + " + extra.label; }
+  if (extra && extra.kcal){ e.kcal += extra.kcal; e.p += extra.p; e.name += " + " + extra.label; e.exK = r0(extra.kcal); e.exP = r1(extra.p); }
   e.kcal = r0(e.kcal); e.p = r1(e.p);
   day(dayKey()).e.push(e);
   const u = S.uses[it.name] || (S.uses[it.name] = { n:0, it:null });
