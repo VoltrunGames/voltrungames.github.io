@@ -892,7 +892,7 @@ function vMehr(){
     <div class="card">
       <div style="font-weight:800;margin-bottom:8px">🎯 Ziele</div>
       <div class="grid2">
-        ${f("kcal","kcal Mo–Sa",st.kcal)}${f("kcalSun","kcal Sonntag",st.kcalSun)}
+        ${f("kcal","kcal Mo–Sa" + ((st.kcalPlan||[])[0] ? " (ab " + parseKey(st.kcalPlan[0].from).toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"}) + ": " + st.kcalPlan[0].kcal + ")" : ""),st.kcal)}${f("kcalSun","kcal Sonntag",st.kcalSun)}
         ${f("protein","Eiweiß (g)",st.protein)}${f("water","Wasser (ml)",st.water)}
         ${f("snack","Snack-Budget (kcal)",st.snack)}${f("sweet","Süß-Budget (kcal)",st.sweet)}
         ${f("steps","Schritte",st.steps)}${f("close","Küche zu um",st.close,"time")}
@@ -996,6 +996,8 @@ async function scheduleReminders(loud){
     if (kr) list.push({ id:203, title:"💊 Kreatin", body:"5 g mit einem Glas Wasser. +10 XP", actionTypeId:"CREATINE", extra:{ type:"creatine" }, schedule:{ on:{ hour:kr.h, minute:kr.m }, allowWhileIdle:true } });
     const w = parseTimes(S.rem.weigh)[0];
     if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
+    (S.settings.kcalPlan || []).forEach((p, i) => { const d = parseKey(p.from); d.setHours(9, 0, 0, 0);
+      if (d > new Date()) list.push({ id:220 + i, title:"🎯 Neue Phase ab heute", body:"Dein Ziel ist jetzt " + fmt(p.kcal) + " kcal (Mo–Sa). Die App hat schon umgestellt. Du schaffst das!", schedule:{ at:d, allowWhileIdle:true } }); });
     if (S.rem.sundayWaist) list.push({ id:202, title:"📏📸 Sonntag: Bauch messen + Wochenfoto", body:"Maßband auf Nabelhöhe, dann 3 Fotos unter „Körper“. +35 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
     if (list.length) await LN.schedule({ notifications:list });
     if (loud) toast("🔔 " + list.length + " Erinnerungen aktiv");
@@ -1400,6 +1402,13 @@ function vShop(){
   S.stats.closedChecked = y; save();
 })();
 if (!S.stats.penaltyFrom){ S.stats.penaltyFrom = dayKey(); save(); }
+// Phase 0 (Dezember): 2.100 kcal, ab 1. Januar automatisch 1.900
+if (!S.stats.phase0Set){ S.stats.phase0Set = true; if (S.settings.kcal === 1900 && dayKey() < "2027-01-01"){ S.settings.kcal = 2100; S.settings.kcalPlan = [{ from:"2027-01-01", kcal:1900 }]; } save(); }
+(function applyKcalPlan(){
+  const plan = S.settings.kcalPlan || [], today = dayKey(); let msg = "";
+  S.settings.kcalPlan = plan.filter(p => { if (p.from <= today){ S.settings.kcal = p.kcal; msg = "🎯 Neue Phase: ab heute " + fmt(p.kcal) + " kcal (Mo–Sa)"; return false; } return true; });
+  if (msg){ save(); setTimeout(() => toast(msg, "lvlup"), 600); }
+})();
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
