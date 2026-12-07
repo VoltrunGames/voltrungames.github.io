@@ -6,7 +6,8 @@
 const KEY = "peak30-v1";
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
-const STEPS = NATIVE && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("Steps") : null;
+const STEPS = !NATIVE ? null : ((window.Capacitor.Plugins && window.Capacitor.Plugins.Steps)
+  || (typeof window.Capacitor.registerPlugin === "function" ? window.Capacitor.registerPlugin("Steps") : null));
 const DAY_SHIFT_H = 4; // Tageswechsel um 4 Uhr nachts
 const SCAN_LIB = NATIVE ? "lib/html5-qrcode.min.js" : "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
 const CAT = { m:{n:"Mahlzeit",c:"var(--acc2)"}, s:{n:"Snack",c:"var(--snack)"}, z:{n:"Süßes",c:"var(--sweet)"} };
