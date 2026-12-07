@@ -438,23 +438,30 @@ function addSheet(it){
   let cat = it.cat || curCat || "m";
   if (it.dish){
     let n = 1;
+    const hackG = (window.P30_HACK || {})[it.name] || 0;
+    let mixed = hackG > 0 && !!S.fridge.gemhack && !S.fridge.rindhack;
     const hasRec = !!(window.P30_RECIPES && P30_RECIPES[it.name]);
     openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion</div>
       ${hasRec ? `<button class="btn sec full" id="recBtn" style="margin-top:12px">📖 Rezept ansehen</button>` : ""}
       <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
+      ${hackG ? `<label>Hack</label><div class="seg" id="hackSeg"><button data-h="0" class="${mixed?"":"on"}">Rind 5 %</button><button data-h="1" class="${mixed?"on":""}">Gemischt (+${fmt(hackG*1.35)} kcal)</button></div>
+        <div class="mut small" id="hackTip" style="${mixed?"":"display:none"}">Tipp: Fett nach dem Anbraten abgießen, das spart etwas.</div>` : ""}
       ${extrasHtml()}
       <label>Kategorie</label>${catSeg("cs", cat)}
       <div class="card" style="margin-top:12px"><div class="big" id="sumK"></div><div class="mut" id="sumP"></div></div>
       <button class="btn full" id="addOk">Hinzufügen</button>`);
     let getEx = () => ({ kcal:0, p:0 });
-    const upd = () => { const x = getEx(); $("#sumK").textContent = fmt(it.kcal*n + x.kcal); $("#sumP").textContent = `kcal · ${r0(it.p*n + x.p)} g Eiweiß`; };
+    const hk = () => mixed ? hackG*1.35 : 0, hp = () => mixed ? -hackG*0.04 : 0;
+    const upd = () => { const x = getEx(); $("#sumK").textContent = fmt((it.kcal + hk())*n + x.kcal); $("#sumP").textContent = `kcal · ${r0((it.p + hp())*n + x.p)} g Eiweiß`; };
+    document.querySelectorAll("#hackSeg button").forEach(b => b.onclick = () => { mixed = b.dataset.h === "1";
+      document.querySelectorAll("#hackSeg button").forEach(x => x.classList.toggle("on", x === b)); $("#hackTip").style.display = mixed ? "" : "none"; upd(); });
     getEx = bindExtras(upd); upd();
     if (hasRec) $("#recBtn").onclick = () => recipeSheet(it);
     document.querySelectorAll("#por button").forEach(b => b.onclick = () => {
       document.querySelectorAll("#por button").forEach(x => x.classList.remove("on")); b.classList.add("on"); n = +b.dataset.v; upd();
     });
     bindSeg("cs", c => cat = c);
-    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat }), n, getEx());
+    $("#addOk").onclick = () => logEntry(Object.assign({}, it, { cat, kcal:it.kcal + hk(), p:it.p + hp() }), n, getEx(), mixed ? "gemischtes Hack" : "");
     return;
   }
   // Stück-Definition: gespeichert > Basis-Portion > Schätzung

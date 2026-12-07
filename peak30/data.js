@@ -252,7 +252,7 @@ window.P30_RECIPES = {
 // ---------- Küche: Zutaten, die man im Kühlschrank/Vorrat hat ----------
 // id: [Name, Abteilung]. Salz, Pfeffer, Gewürze und Öl setzen die Rezepte als vorhanden voraus.
 window.P30_INGR = {
-  haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"],
+  haehnchen:["Hähnchenbrust","Fleisch & Wurst"], schenkel:["Hähnchenschenkel","Fleisch & Wurst"], rindhack:["Rinderhack 5 %","Fleisch & Wurst"], gemhack:["Gemischtes Hack","Fleisch & Wurst"],
   gefwurst:["Geflügel-Bratwurst","Fleisch & Wurst"], gefwuerstchen:["Geflügelwürstchen","Fleisch & Wurst"], putenschinken:["Putenschinken/Aufschnitt","Fleisch & Wurst"],
   eier:["Eier","Kühlregal"], skyr:["Skyr","Kühlregal"], joghurt:["Joghurt 1,5 %","Kühlregal"], milch:["Milch 1,5 %","Kühlregal"],
   kaeselight:["Light-Käse (gerieben/Scheiben)","Kühlregal"], mozza:["Mozzarella light","Kühlregal"], frischkaese:["Frischkäse light","Kühlregal"], butter:["Butter/Rama","Kühlregal"],
@@ -270,13 +270,13 @@ window.P30_SECTIONS = ["Obst & Gemüse","Fleisch & Wurst","Kühlregal","Brot & B
 window.P30_NEEDS = {
   "Dönerteller light (selbst, Airfryer-Hähnchen + Salat + Skyr-Soße)": ["haehnchen|schenkel","skyr","salat","tomaten","gurke"],
   "Döner light im Fladenbrot (selbst)": ["haehnchen|schenkel","fladenbrot","skyr","salat","tomaten"],
-  "Smash Burger light + Airfryer-Pommes": ["rindhack","burgerbr","kaeselight","kartoffeln","salat","skyr"],
+  "Smash Burger light + Airfryer-Pommes": ["rindhack|gemhack","burgerbr","kaeselight","kartoffeln","salat","skyr"],
   "Butter Chicken light + 80 g Reis": ["haehnchen","passiert","joghurt|skyr","reis","zwiebel"],
   "Curry-Reis-Chicken light": ["haehnchen","reis","kokos","paprika","zwiebel"],
-  "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack","passiert","nudeln","zwiebel","karotten"],
+  "Bolognese light (80 g Nudeln, doppelt Soße)": ["rindhack|gemhack","passiert","nudeln","zwiebel","karotten"],
   "Nudel-Schinken-Auflauf light": ["nudeln","putenschinken","eier","milch","kaeselight"],
   "Currywurst (Geflügel) + Airfryer-Pommes": ["gefwurst","kartoffeln","ketchup|passiert"],
-  "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack","wraps","bohnen","mais","paprika","kaeselight"],
+  "Burrito/Wraps mit magerem Hack (2 Stück)": ["rindhack|gemhack","wraps","bohnen","mais","paprika","kaeselight"],
   "Wrap-Pizza mit Hähnchen": ["wraps","tomatensosse|passiert","mozza","haehnchen|putenschinken"],
   "Nudeln mit Tomatensoße + Geflügelwürstchen": ["nudeln","tomatensosse|passiert","gefwuerstchen"],
   "Meal-Prep-Box Hähnchen + Reis + Gemüse": ["haehnchen","reis","paprika","gurke"],
@@ -284,11 +284,11 @@ window.P30_NEEDS = {
   "Hähnchen-Reis-Pfanne": ["haehnchen","reis","paprika","zwiebel","sojasosse"],
   "Skyr-Bowl mit Beeren & Haferflocken": ["skyr","beeren|banane","haferflocken"],
   "Ofen-Hähnchen mit Kartoffeln": ["schenkel|haehnchen","kartoffeln","paprika","zwiebel"],
-  "Chili con Carne light + Reis": ["rindhack","bohnen","mais","passiert","paprika","reis"],
+  "Chili con Carne light + Reis": ["rindhack|gemhack","bohnen","mais","passiert","paprika","reis"],
   "Überbackener Schinken-Toast (3 Scheiben)": ["toast","putenschinken","kaeselight","tomaten"],
   "Omelett mit Schinken & Käse": ["eier","putenschinken","kaeselight"],
   "Hähnchen-Nudeln in Tomaten-Frischkäse-Soße": ["haehnchen","nudeln","passiert","frischkaese"],
-  "Hack-Kartoffel-Pfanne": ["rindhack","kartoffeln","paprika","zwiebel"],
+  "Hack-Kartoffel-Pfanne": ["rindhack|gemhack","kartoffeln","paprika","zwiebel"],
   "Protein-Pancakes (Hafer, Ei, Banane)": ["haferflocken","eier","banane","skyr"],
   "Hähnchen-Quesadilla": ["wraps","haehnchen","kaeselight","mais","paprika"],
   "Airfryer-Nuggets + Pommes": ["haehnchen","eier","paniermehl","kartoffeln"]
@@ -336,3 +336,12 @@ Object.assign(window.P30_RECIPES, {
   "Airfryer-Nuggets + Pommes": { zeit:"35 Min.", zutaten:["800 g Hähnchenbrust","2 Eier","100 g Paniermehl oder zerdrückte Cornflakes","Paprika, Knoblauchpulver, Salz","1,5 kg Kartoffeln für Pommes"],
     schritte:["Pommes im Airfryer starten (siehe Smash Burger).","Hähnchen in Stücke schneiden, würzen.","Erst durchs Ei, dann durchs Paniermehl ziehen.","Im Airfryer bei 200 °C ca. 10–12 Min., einmal wenden, leicht mit Öl besprühen."], tipp:"Wie Nuggets vom Fast-Food-Laden, aber mit einem Drittel des Fetts. Kinder-Hit." }
 });
+
+// Gramm Hack in DEINER Portion – für den Aufschlag mit gemischtem Hack
+window.P30_HACK = {
+  "Smash Burger light + Airfryer-Pommes": 180,
+  "Bolognese light (80 g Nudeln, doppelt Soße)": 170,
+  "Burrito/Wraps mit magerem Hack (2 Stück)": 150,
+  "Chili con Carne light + Reis": 150,
+  "Hack-Kartoffel-Pfanne": 150
+};
