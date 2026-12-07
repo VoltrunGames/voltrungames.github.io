@@ -70,7 +70,15 @@ function totals(k){
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function nowHM(){ const d = new Date(); return d.getHours()*60+d.getMinutes(); }
 function hmToMin(s){ const [h,m] = (s||"23:00").split(":").map(Number); return h*60+(m||0); }
-function defaultCat(){ const h = new Date().getHours(); return (h>=19 || h<4) ? "s" : "m"; }
+function defaultCat(){ const h = new Date().getHours(); return (h>=17 || h<4) ? "s" : "m"; }
+// Kategorie-Vorschlag: Süßes bleibt Süßes, Leichtes (Gemüse) nie Snack, tagsüber alles Mahlzeit
+function catFor(it){
+  if (it.cat === "z") return "z";
+  if (!it.dish && it.kcal100 != null && it.kcal100 < 60) return "m";
+  const h = new Date().getHours();
+  if (h >= 4 && h < 17) return "m";
+  return it.cat || "s";
+}
 
 // ---------- XP, Level, Serie ----------
 function dayXP(k){
@@ -480,7 +488,7 @@ function guessUnit(it){
 }
 
 function addSheet(it){
-  let cat = it.cat || curCat || "m";
+  let cat = catFor(it);
   if (it.dish){
     let n = 1;
     const vars = (window.P30_VARS || {})[it.name] || [];
