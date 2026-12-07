@@ -75,6 +75,9 @@ function defaultCat(){ const h = new Date().getHours(); return (h>=17 || h<4) ? 
 function catFor(it){
   if (it.cat === "z") return "z";
   if (!it.dish && it.kcal100 != null && it.kcal100 < 60) return "m";
+  // Eiweiß-Snacks (ab 35 % der Kalorien aus Eiweiß) belasten nie das Snack-Budget
+  const kc = it.dish ? it.kcal : it.kcal100, pr = it.dish ? it.p : it.p100;
+  if (kc > 0 && pr * 4 / kc >= 0.35) return "m";
   const h = new Date().getHours();
   if (h >= 4 && h < 17) return "m";
   return it.cat || "s";
@@ -299,10 +302,11 @@ function vHeute(){
       <button class="btn ${d.kr ? "sec" : ""}" id="krBtn">${d.kr ? "Rückgängig" : "Genommen"}</button></div>
     ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
-    <h3>Heute gegessen</h3>
+    <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📋 Tag an Claude</button></div>
     <div class="card">${entries || `<div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div>`}</div>`;
 
   $("#addFood").onclick = () => go("essen");
+  $("#shareDay").onclick = () => shareDay(k);
   const tg = $("#goTrain"); if (tg) tg.onclick = () => go("training");
   $("#wGlass").onclick = () => { addWater(gs); commit(); };
   $("#w500").onclick = () => { addWater(500); commit(); };
@@ -316,6 +320,22 @@ function vHeute(){
     ev.stopPropagation(); const dd = day(k); dd.e = dd.e.filter(e => e.id !== b.dataset.del); commit();
   });
   document.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => editEntry(k, el.dataset.edit));
+}
+
+// Tagesbericht als Text (zum Einfügen im Claude-Chat)
+async function shareDay(k){
+  const d = peekDay(k), t = totals(k), g = goalKcal(k), ea = earned(k);
+  const lines = d.e.slice().sort((a, b) => (a.t||"").localeCompare(b.t||"")).map(e => `- ${e.t||"?"} ${e.name}${e.g ? " (" + r0(e.g) + " g)" : ""}: ${r0(e.kcal)} kcal, ${r0(e.p)} g Eiweiß [${CAT[e.cat].n}]`);
+  const txt = `Peak30 – mein Tag ${parseKey(k).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})}
+Kalorien: ${fmt(t.kcal)} / ${fmt(g)} kcal${ea.total ? " (inkl. +" + ea.total + " Bewegung)" : ""}
+Eiweiß: ${r0(t.p)} / ${S.settings.protein} g
+Wasser: ${fmt(d.w)} / ${fmt(S.settings.water)} ml · Schritte: ${fmt(d.st)} · Kreatin: ${d.kr ? "ja" : "nein"}
+Snack: ${fmt(t.s)} / ${S.settings.snack} · Süßes: ${fmt(t.z)} / ${S.settings.sweet}
+Gegessen:
+${lines.join("\n") || "- nichts eingetragen"}`;
+  try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – jetzt im Claude-Chat einfügen"); }
+  catch(e){ openSheet(`<h2>Tag kopieren</h2><div class="mut small">Text markieren und kopieren:</div><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
 }
 
 // Eintrag bearbeiten: Menge skaliert kcal/Eiweiß mit, oder Werte direkt ändern
