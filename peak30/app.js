@@ -6,6 +6,7 @@
 const KEY = "peak30-v1";
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 const LN = NATIVE && window.Capacitor.Plugins ? window.Capacitor.Plugins.LocalNotifications : null;
+const STEPS = NATIVE && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin("Steps") : null;
 const DAY_SHIFT_H = 4; // Tageswechsel um 4 Uhr nachts
 const SCAN_LIB = NATIVE ? "lib/html5-qrcode.min.js" : "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
 const CAT = { m:{n:"Mahlzeit",c:"var(--acc2)"}, s:{n:"Snack",c:"var(--snack)"}, z:{n:"Süßes",c:"var(--sweet)"} };
@@ -15,8 +16,8 @@ function defaults(){
   return {
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
-               close:"23:00", birthday:"", startWeight:83, goalWeight:76 },
-    rem:{ on:false, water:"11:00,14:00,17:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true },
+               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320 },
+    rem:{ on:false, water:"10:00,12:00,14:00,16:00,18:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true, creatine:"10:00" },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
     xpSeen:0, lvlSeen:1
@@ -43,6 +44,8 @@ function dayKey(t){ const d = new Date((t||Date.now()) - DAY_SHIFT_H*3600e3); re
 function calKey(){ return keyOf(new Date()); }
 function parseKey(k){ const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d); }
 function addDays(k, n){ const d = parseKey(k); d.setDate(d.getDate()+n); return keyOf(d); }
+function addWater(ml){ const d = day(dayKey()); ml = Math.round(ml); if (!ml) return; d.w = Math.max(0, d.w + ml); (d.wl || (d.wl = [])).push(ml); }
+function undoWater(){ const d = day(dayKey()); const last = (d.wl && d.wl.length) ? d.wl.pop() : S.settings.glass; d.w = Math.max(0, d.w - last); }
 function day(k){ return S.days[k] || (S.days[k] = { e:[], w:0, st:0 }); }
 function peekDay(k){ return S.days[k] || { e:[], w:0, st:0 }; }
 function goalKcal(k){ return parseKey(k).getDay() === 0 ? S.settings.kcalSun : S.settings.kcal; }
@@ -64,6 +67,7 @@ function dayXP(k){
   if (t.p >= S.settings.protein) x += 30;
   if (d.w >= S.settings.water) x += 20;
   if (d.st >= S.settings.steps) x += 20;
+  if (d.kr) x += 10;
   return x;
 }
 function streakInfo(){
@@ -98,6 +102,7 @@ const ACH = [
   ["🔥","Serie 7", () => streakInfo().best >= 7],
   ["☄️","Serie 30", () => streakInfo().best >= 30],
   ["👑","Serie 100", () => streakInfo().best >= 100],
+  ["💊","Kreatin 30 Tage", () => Object.values(S.days).filter(d => d.kr).length >= 30],
   ["🚶","10.000 Schritte", () => Object.values(S.days).some(d => d.st >= 10000)],
   ["⚖️","Erstes Wiegen", () => Object.keys(S.weights).length >= 1],
   ["📏","Bauch gemessen", () => Object.keys(S.waists).length >= 1],
@@ -182,7 +187,7 @@ function vHeute(){
   if (bk > 7 && Object.keys(S.days).length > 2) banners += `<div class="banner warn">💾 Zeit für ein Backup. <a href="#" id="goBk">Jetzt sichern</a></div>`;
   if (parseKey(k).getDay() === 0) banners += `<div class="banner ok">🍕 Sonntag = Bestelltag: heute ${fmt(st.kcalSun)} kcal.</div>`;
 
-  const glasses = Math.ceil(st.water/250), filled = Math.min(glasses, Math.floor(d.w/250));
+  const gs = st.glass || 320, glasses = Math.ceil(st.water/gs), filled = Math.min(glasses, Math.floor(d.w/gs));
   const entries = d.e.slice().reverse().map(e => `
     <div class="entry"><span class="dot" style="background:${CAT[e.cat].c}"></span>
       <div class="nm"><div>${esc(e.name)}</div><div class="mut small">${esc(e.t||"")}${e.g?" · "+r0(e.g)+" g":""} · ${r0(e.p)} g Eiweiß</div></div>
@@ -205,22 +210,28 @@ function vHeute(){
     </div>
     <div class="card">
       <div class="row between"><div><div class="mut small">💧 Wasser</div><div style="font-weight:800">${fmt(d.w)} / ${fmt(st.water)} ml</div></div>
-        <div class="row"><button class="btn sec" id="wMinus">−</button><button class="btn blue" id="w250">+250</button><button class="btn blue" id="w500">+500</button></div></div>
+        <button class="btn sec" id="wMinus" title="Letzten Eintrag zurücknehmen">↩︎</button></div>
       <div class="water">${Array.from({length:glasses},(_,i)=>`<span class="${i<filled?"f":""}"></span>`).join("")}</div>
+      <div class="grid3"><button class="btn blue stack" id="wGlass">🥛 Glas<span class="small">${gs} ml</span></button><button class="btn blue stack" id="w500">+500<span class="small">ml</span></button><button class="btn sec stack" id="wCustom">✏️ ml<span class="small">eingeben</span></button></div>
     </div>
     <div class="card row between">
       <div><div class="mut small">🚶 Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)")}</div>
-      <button class="btn sec" id="stEdit">Eintragen</button>
+      ${STEPS ? `<button class="btn sec" id="stSync">↻ Health</button>` : `<button class="btn sec" id="stEdit">Eintragen</button>`}
     </div>
+    <div class="card row between"><div><div class="mut small">💊 Kreatin (5 g)</div><div style="font-weight:800">${d.kr ? "Genommen ✓" : "Noch nicht genommen"}</div></div>
+      <button class="btn ${d.kr ? "sec" : ""}" id="krBtn">${d.kr ? "Rückgängig" : "Genommen"}</button></div>
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
     <h3>Heute gegessen</h3>
     <div class="card">${entries || `<div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div>`}</div>`;
 
   $("#addFood").onclick = () => go("essen");
-  $("#w250").onclick = () => { day(k).w += 250; commit(); };
-  $("#w500").onclick = () => { day(k).w += 500; commit(); };
-  $("#wMinus").onclick = () => { day(k).w = Math.max(0, day(k).w-250); commit(); };
-  $("#stEdit").onclick = () => numberSheet("Schritte heute", d.st || "", v => { day(k).st = r0(v); commit(); });
+  $("#wGlass").onclick = () => { addWater(gs); commit(); };
+  $("#w500").onclick = () => { addWater(500); commit(); };
+  $("#wCustom").onclick = () => numberSheet("Wasser in ml", "", v => { if (v > 0 && v < 5000){ addWater(v); commit(); } });
+  $("#wMinus").onclick = () => { undoWater(); commit(); };
+  $("#krBtn").onclick = () => { const dd = day(k); dd.kr = !dd.kr; commit(); };
+  if (STEPS) $("#stSync").onclick = () => syncSteps(true);
+  else $("#stEdit").onclick = () => numberSheet("Schritte heute", d.st || "", v => { day(k).st = r0(v); commit(); });
   const gb = $("#goBk"); if (gb) gb.onclick = e => { e.preventDefault(); go("mehr"); };
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     const dd = day(k); dd.e = dd.e.filter(e => e.id !== b.dataset.del); commit();
@@ -512,7 +523,7 @@ function vLevel(){
     </div>
     <div class="grid2">
       <div class="card" style="text-align:center"><div class="mut small">🔥 Serie</div><div class="big">${s.len}</div><div class="mut small">Rekord ${s.best}</div></div>
-      <div class="card" style="text-align:center"><div class="mut small">⭐ Heute</div><div class="big">${tx}</div><div class="mut small">von 120 XP</div></div>
+      <div class="card" style="text-align:center"><div class="mut small">⭐ Heute</div><div class="big">${tx}</div><div class="mut small">von 130 XP</div></div>
     </div>
     <h3>Tagesquests</h3>
     <div class="card">
@@ -521,6 +532,7 @@ function vLevel(){
       ${quest(t.p>=S.settings.protein, "Eiweiß " + S.settings.protein + " g", 30)}
       ${quest(d.w>=S.settings.water, "Wasser " + fmt(S.settings.water) + " ml", 20)}
       ${quest(d.st>=S.settings.steps, fmt(S.settings.steps) + " Schritte", 20)}
+      ${quest(!!d.kr, "Kreatin genommen", 10)}
       <div class="mut small" style="margin-top:8px">Bonus: Wiegen +10 · Bauch messen +15 · Erfolg +50</div>
     </div>
     <div class="card mut small">Die Serie reißt nur, wenn du <b>zwei Tage hintereinander</b> über dem Ziel liegst oder nichts einträgst. Ein Ausrutscher ist erlaubt.</div>
@@ -549,6 +561,7 @@ function vMehr(){
         ${f("protein","Eiweiß (g)",st.protein)}${f("water","Wasser (ml)",st.water)}
         ${f("snack","Snack-Budget (kcal)",st.snack)}${f("sweet","Süß-Budget (kcal)",st.sweet)}
         ${f("steps","Schritte",st.steps)}${f("close","Küche zu um",st.close,"time")}
+        ${f("glass","Glasgröße (ml)",st.glass)}
         ${f("startWeight","Startgewicht (kg)",st.startWeight)}${f("goalWeight","Zielgewicht (kg)",st.goalWeight)}
       </div>
       ${f("birthday","Geburtstag (für den Countdown)",st.birthday,"date")}
@@ -566,10 +579,11 @@ function vMehr(){
       <div class="row between"><div style="font-weight:800">🔔 Erinnerungen</div>
         <button class="btn ${S.rem.on?"":"sec"}" id="remOn">${S.rem.on?"An":"Aus"}</button></div>
       <label>💧 Wasser um (Uhrzeiten, mit Komma)</label><input id="r_water" value="${esc(S.rem.water)}" placeholder="11:00,14:00,17:00,20:00">
+      <label>💊 Kreatin um (leer = aus)</label><input id="r_kr" type="time" value="${esc(S.rem.creatine)}">
       <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(S.rem.weigh)}">
       <div class="seg"><button id="r_close" class="${S.rem.closeWarn?"on":""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${S.rem.sundayWaist?"on":""}">📏 Bauch (So)</button></div>
       <button class="btn full" id="remSave" style="margin-top:8px">Erinnerungen speichern</button>
-      <div class="mut small" style="margin-top:8px">Bei der Wasser-Erinnerung kannst du direkt „+500 ml“ antippen, ohne die App zu öffnen.</div>
+      <div class="mut small" style="margin-top:8px">Mitteilung lange drücken: „+1 Glas“ trägt das Wasser ein, „Genommen“ hakt das Kreatin ab, ohne die App zu öffnen.</div>
     </div>` : `<div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen in der Web-Version über die Erinnerungen-App deines iPhones. In der iPhone-App kommen sie direkt aus Peak30.</div>`}
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
@@ -586,7 +600,7 @@ function vMehr(){
     $("#r_close").onclick = e => e.target.classList.toggle("on");
     $("#r_waist").onclick = e => e.target.classList.toggle("on");
     $("#remSave").onclick = async () => {
-      S.rem.water = $("#r_water").value; S.rem.weigh = $("#r_weigh").value;
+      S.rem.water = $("#r_water").value; S.rem.weigh = $("#r_weigh").value; S.rem.creatine = $("#r_kr").value;
       S.rem.closeWarn = $("#r_close").classList.contains("on"); S.rem.sundayWaist = $("#r_waist").classList.contains("on");
       S.rem.on = true; save(); await scheduleReminders(true); render();
     };
@@ -629,14 +643,19 @@ async function scheduleReminders(loud){
     let perm = await LN.checkPermissions();
     if (perm.display !== "granted") perm = await LN.requestPermissions();
     if (perm.display !== "granted"){ toast("Mitteilungen in den iPhone-Einstellungen erlauben"); return; }
-    await LN.registerActionTypes({ types:[{ id:"WATER", actions:[{ id:"w500", title:"+500 ml getrunken" }, { id:"w250", title:"+250 ml" }] }] });
+    const gs = S.settings.glass || 320;
+    await LN.registerActionTypes({ types:[
+      { id:"WATER", actions:[{ id:"wglass", title:"+1 Glas (" + gs + " ml)" }, { id:"w500", title:"+500 ml" }] },
+      { id:"CREATINE", actions:[{ id:"krdone", title:"Genommen ✓" }] } ] });
     const list = []; let id = 100;
-    for (const t of parseTimes(S.rem.water)) list.push({ id:id++, title:"💧 Zeit für Wasser", body:"Ein großes Glas jetzt. Tipp „+500 ml“, dann ist es eingetragen.",
+    for (const t of parseTimes(S.rem.water)) list.push({ id:id++, title:"💧 Zeit für Wasser", body:"Ein Glas jetzt. Lange drücken → „+1 Glas“, dann ist es eingetragen.",
       actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ on:{ hour:t.h, minute:t.m }, allowWhileIdle:true } });
     if (S.rem.closeWarn){
       const c = hmToMin(S.settings.close) - 15, h = Math.floor(((c%1440)+1440)%1440/60), m = ((c%60)+60)%60;
       list.push({ id:200, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ on:{ hour:h, minute:m }, allowWhileIdle:true } });
     }
+    const kr = parseTimes(S.rem.creatine)[0];
+    if (kr) list.push({ id:203, title:"💊 Kreatin", body:"5 g mit einem Glas Wasser. +10 XP", actionTypeId:"CREATINE", extra:{ type:"creatine" }, schedule:{ on:{ hour:kr.h, minute:kr.m }, allowWhileIdle:true } });
     const w = parseTimes(S.rem.weigh)[0];
     if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
     if (S.rem.sundayWaist) list.push({ id:202, title:"📏 Sonntag: Bauch messen", body:"Maßband auf Nabelhöhe. +15 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
@@ -647,17 +666,39 @@ async function scheduleReminders(loud){
 if (LN){
   LN.addListener("localNotificationActionPerformed", a => {
     const ex = (a.notification && a.notification.extra) || {};
-    if (ex.type === "water" && (a.actionId === "w500" || a.actionId === "w250")){
-      day(dayKey()).w += a.actionId === "w500" ? 500 : 250; commit();
-    } else if (ex.type === "weigh" || ex.type === "waist") go("koerper");
+    if (ex.type === "water" && (a.actionId === "w500" || a.actionId === "wglass")){
+      addWater(a.actionId === "w500" ? 500 : (S.settings.glass || 320)); commit();
+    } else if (ex.type === "creatine" && a.actionId === "krdone"){ day(dayKey()).kr = true; commit(); } else if (ex.type === "weigh" || ex.type === "waist") go("koerper");
   });
+}
+
+// ---------- Apple Health: Schritte (nur iPhone-App) ----------
+let stepsBusy = false;
+async function syncSteps(loud){
+  if (!STEPS || stepsBusy) return; stepsBusy = true;
+  try {
+    if (!S.stats.healthAsked){ await STEPS.requestAuth(); S.stats.healthAsked = true; save(); }
+    const r = await STEPS.range({ days:7 });
+    let changed = false;
+    for (const [k, v] of Object.entries((r && r.days) || {})){
+      if (!(v > 0) && !S.days[k]) continue;
+      const d = day(k); if (d.st !== v){ d.st = v; changed = true; }
+    }
+    if (changed) commit();
+    if (loud) toast(changed ? "🚶 Schritte aus Apple Health übernommen" : "🚶 Schritte sind aktuell");
+  } catch(e){ if (loud) toast("Apple Health: " + (e && e.message || e)); }
+  stepsBusy = false;
+}
+if (STEPS){
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSteps(false); });
+  setInterval(() => syncSteps(false), 5*60*1000);
 }
 
 // ---------- Start ----------
 (function urlParams(){
   const p = new URLSearchParams(location.search); let msg = "";
   if (p.has("steps")){ const v = parseInt(p.get("steps"), 10); if (v >= 0){ day(dayKey()).st = v; msg = "🚶 " + fmt(v) + " Schritte übernommen"; } }
-  if (p.has("water")){ const v = parseInt(p.get("water"), 10); if (v > 0){ day(dayKey()).w += v; msg = "💧 +" + v + " ml"; } }
+  if (p.has("water")){ const v = parseInt(p.get("water"), 10); if (v > 0){ addWater(v); msg = "💧 +" + v + " ml"; } }
   if (msg){ save(); history.replaceState(null, "", location.pathname); setTimeout(() => toast(msg), 400); }
 })();
 // "Küche zu" eingehalten: gestern nach Schließzeit nichts gegessen
@@ -671,6 +712,6 @@ if (LN){
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
-if (NATIVE) scheduleReminders(false);
+if (NATIVE){ syncSteps(false); if (!S.rem.init){ S.rem.init = true; S.rem.on = true; if (S.rem.water === "11:00,14:00,17:00,20:00") S.rem.water = D0.rem.water; save(); } scheduleReminders(S.rem.on); }
 else if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
