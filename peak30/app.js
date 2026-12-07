@@ -446,15 +446,21 @@ function addSheet(it){
       ${hasRec ? `<button class="btn sec full" id="recBtn" style="margin-top:12px">📖 Rezept ansehen</button>` : ""}
       <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
       ${vars.map((v, vi) => { const T = P30_VARTYPES[v[0]]; return `<label>${T.l}</label><div class="seg" data-vseg="${vi}">${T.o.map((o, oi) =>
-        `<button data-vo="${oi}" class="${sel[vi]===oi?"on":""}">${o[0]}${o[1] ? " +" + fmt(o[1]*v[1]) : ""}</button>`).join("")}</div>`; }).join("")}
+        `<button data-vo="${oi}" class="${sel[vi]===oi?"on":""}">${o[0]}${(S.fridgeProd||{})[o[3]] ? " ✓" : (o[1] ? " +" + fmt(o[1]*v[1]) : "")}</button>`).join("")}</div>
+        ${T.o.some(o => (S.fridgeProd||{})[o[3]]) ? `<div class="mut small">✓ = dein gescanntes Produkt: ${T.o.filter(o => (S.fridgeProd||{})[o[3]]).map(o => esc(S.fridgeProd[o[3]].name) + " (" + fmt(S.fridgeProd[o[3]].kcal100) + " kcal/100 g)").join(", ")}</div>` : ""}`; }).join("")}
       ${vars.some(v => v[0] === "hack") ? `<div class="mut small" id="hackTip" style="${vars.some((v, vi) => v[0]==="hack" && sel[vi]>0) ? "" : "display:none"}">Tipp: Fett nach dem Anbraten abgießen, das spart etwas.</div>` : ""}
       ${extrasHtml()}
       <label>Kategorie</label>${catSeg("cs", cat)}
       <div class="card" style="margin-top:12px"><div class="big" id="sumK"></div><div class="mut" id="sumP"></div></div>
       <button class="btn full" id="addOk">Hinzufügen</button>`);
     let getEx = () => ({ kcal:0, p:0 });
-    const hk = () => vars.reduce((a, v, vi) => a + P30_VARTYPES[v[0]].o[sel[vi]][1]*v[1], 0);
-    const hp = () => vars.reduce((a, v, vi) => a + P30_VARTYPES[v[0]].o[sel[vi]][2]*v[1], 0);
+    // Aufschlag je Gramm: echtes Produkt (falls gescannt) gegenüber der Standard-Variante, sonst Tabellenwert
+    const dK = (v, vi) => { const T = P30_VARTYPES[v[0]], o = T.o[sel[vi]], pr = (S.fridgeProd||{})[o[3]], b0 = P30_BASE[T.o[0][3]];
+      return pr && b0 ? (pr.kcal100 - b0[0])/100 : o[1]; };
+    const dP = (v, vi) => { const T = P30_VARTYPES[v[0]], o = T.o[sel[vi]], pr = (S.fridgeProd||{})[o[3]], b0 = P30_BASE[T.o[0][3]];
+      return pr && b0 ? (pr.p100 - b0[1])/100 : o[2]; };
+    const hk = () => vars.reduce((a, v, vi) => a + dK(v, vi)*v[1], 0);
+    const hp = () => vars.reduce((a, v, vi) => a + dP(v, vi)*v[1], 0);
     const vLabel = () => vars.map((v, vi) => sel[vi] ? P30_VARTYPES[v[0]].l + " " + P30_VARTYPES[v[0]].o[sel[vi]][0].toLowerCase() : "").filter(Boolean).join(", ");
     const upd = () => { const x = getEx(); $("#sumK").textContent = fmt((it.kcal + hk())*n + x.kcal); $("#sumP").textContent = `kcal · ${r0((it.p + hp())*n + x.p)} g Eiweiß`; };
     document.querySelectorAll("[data-vseg]").forEach(seg => seg.querySelectorAll("button").forEach(b => b.onclick = () => {
@@ -1186,7 +1192,20 @@ function guessIngr(name){
 }
 async function fridgeScan(code){
   code = String(code).trim(); S.barIngr = S.barIngr || {};
-  const done = (id, label) => { S.fridge[id] = true; S.barIngr[code] = id; save(); closeSheet(); toast("🧊 " + (label ? label.slice(0, 22) + " → " : "") + P30_INGR[id][0]); fridgeEdit = false; render(); };
+  const done = (id, label) => {
+    S.fridge[id] = true; S.barIngr[code] = id;
+    const pr = S.myFoods["b"+code];
+    if (pr && pr.kcal100 != null){ S.fridgeProd = S.fridgeProd || {}; S.fridgeProd[id] = { name:pr.name, kcal100:pr.kcal100, p100:pr.p100, code }; }
+    save(); fridgeEdit = false; render();
+    openSheet(`<h2>🧊 Im Kühlschrank</h2>
+      <div style="font-weight:700;font-size:18px">${esc(pr ? pr.name : (label || "Produkt"))}</div>
+      <div class="mut">→ ${esc(P30_INGR[id][0])}</div>
+      ${pr ? `<div class="card" style="margin-top:12px"><div class="big">${fmt(pr.kcal100)}</div><div class="mut">kcal pro 100 g · ${r1(pr.p100)} g Eiweiß · echte Werte aus Open Food Facts</div></div>
+        <div class="mut small">Rezepte mit dieser Zutat rechnen jetzt mit diesen Werten.</div>` : `<div class="mut small" style="margin-top:10px">Keine Nährwerte gefunden. Für Rezepte wird ein Durchschnittswert genommen.</div>`}
+      <div class="row" style="margin-top:12px">${pr ? `<button class="btn sec" id="fsEat" style="flex:1">Jetzt essen</button>` : ""}<button class="btn" id="fsMore" style="flex:1">📷 Nächstes scannen</button></div>`);
+    const fe = $("#fsEat"); if (fe) fe.onclick = () => addSheet(pr);
+    $("#fsMore").onclick = () => scanSheet(fridgeScan, "In den Kühlschrank scannen");
+  };
   if (S.barIngr[code]) return done(S.barIngr[code]);
   openSheet(`<h2>Suche ${esc(code)} …</h2><div class="empty">Frage Open Food Facts</div>`);
   let name = S.myFoods["b"+code] ? S.myFoods["b"+code].name : "", cats = "";

@@ -339,6 +339,10 @@ Object.assign(window.P30_RECIPES, {
 });
 
 // Varianten: Zutaten, die es light und normal gibt. [Typ, Menge in DEINER Portion (g/ml)]
+// Basiswerte pro 100 g für jede Zutat, die in Rezepten als Variante vorkommt
+window.P30_BASE = { rindhack:[125,21], rindhackn:[230,18], gemhack:[260,17], kaeselight:[270,30], kaese:[360,25], mozza:[165,19], mozzan:[250,18],
+  frischkaese:[120,9], frischkaesen:[250,6], milch:[47,3.4], milchn:[64,3.3], kokos:[75,1], kokosn:[180,1.8], gefwurst:[210,16], bratwurst:[300,13],
+  gefwuerstchen:[200,13], wuerstchen:[270,13] };
 window.P30_VARTYPES = {
   hack:   { l:"Hack", o:[["Rind 5 %", 0, 0, "rindhack"], ["Rind normal", 1.05, -0.03, "rindhackn"], ["Gemischt", 1.35, -0.04, "gemhack"]] },
   kaese:  { l:"Käse", o:[["Light", 0, 0, "kaeselight"], ["Normal", 0.9, -0.05, "kaese"]] },
