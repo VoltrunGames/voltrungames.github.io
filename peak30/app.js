@@ -17,7 +17,7 @@ function defaults(){
   return {
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
-               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, neckUntil:"2026-12-21", rest:75 },
+               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, neckUntil:"2026-12-21", trainPause:"2026-12-21", rest:75 },
     rem:{ on:false, water:"10:00,12:00,14:00,16:00,18:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true, creatine:"10:00" },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
@@ -111,7 +111,8 @@ function penaltyKeys(){
 }
 function trainPenaltyWeeks(){
   const out = []; if (!S.stats.trainFrom) return out;
-  let mon = parseKey(S.stats.trainFrom); mon.setDate(mon.getDate() + ((8 - (mon.getDay() || 7)) % 7 || 7)); // nächster Montag
+  const from = [S.stats.trainFrom, S.settings.trainPause || ""].sort().pop();
+  let mon = parseKey(from); mon.setDate(mon.getDate() + ((8 - (mon.getDay() || 7)) % 7 || 7)); // nächster Montag
   const today = parseKey(dayKey());
   while (true){ const end = new Date(mon); end.setDate(end.getDate() + 7); if (end > today) break;
     const wk = weekKey(keyOf(mon)), n = S.workouts.filter(w => weekKey(w.date) === wk).length;
@@ -766,7 +767,7 @@ function vLevel(){
       <div class="entry"><span>🍔</span><div class="nm">Über dem Kalorienziel (+100 kcal Puffer)</div><div class="kc" style="color:var(--bad)">−20</div></div>
       <div class="entry"><span>💧</span><div class="nm">Wasserziel verpasst</div><div class="kc" style="color:var(--bad)">−10</div></div>
       <div class="entry"><span>💊</span><div class="nm">Kreatin vergessen</div><div class="kc" style="color:var(--bad)">−5</div></div>
-      <div class="entry"><span>🏋️</span><div class="nm">Pro fehlendem Training (Ziel 3/Woche)</div><div class="kc" style="color:var(--bad)">−15</div></div>
+      <div class="entry"><span>🏋️</span><div class="nm">Pro fehlendem Training (Ziel 3/Woche${trainPaused() ? ", pausiert bis " + pauseDate() : ""})</div><div class="kc" style="color:var(--bad)">−15</div></div>
       <div class="mut small" style="margin-top:8px">Bisher insgesamt: −${fmt(totalPenalty())} XP. Dein Level kann dadurch auch sinken.</div>
     </div>
     <div class="card mut small">Die Serie reißt nur, wenn du <b>zwei Tage hintereinander</b> über dem Ziel liegst oder nichts einträgst. Ein Ausrutscher ist erlaubt.</div>
@@ -962,6 +963,8 @@ const PLANS = {
   NM:{ n:"Mini-Workout (Nacken-schonend)", d:"10 Minuten für Faul-Tage", ex:["bsq","blunge","calf"], mini:true },
   M: { n:"Mini-Workout", d:"10 Minuten für Faul-Tage", ex:["pu","gs","row"], mini:true }
 };
+const trainPaused = () => !!S.settings.trainPause && dayKey() < S.settings.trainPause;
+const pauseDate = () => parseKey(S.settings.trainPause).toLocaleDateString("de-DE", { day:"2-digit", month:"2-digit" });
 const trainToday = () => S.workouts.filter(w => w.date === dayKey());
 const weekCount = () => { const wk = weekKey(dayKey()); return S.workouts.filter(w => weekKey(w.date) === wk).length; };
 function nextPlan(){
@@ -979,6 +982,7 @@ function upHint(id){
   return "";
 }
 function trainCard(){
+  if (trainPaused()) return `<div class="card row between"><div><div class="mut small">🏋️ Training pausiert bis ${pauseDate()}</div><div style="font-weight:700">Fokus jetzt: Essen 🍽️</div></div></div>`;
   if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small">🏋️ Training</div><div style="font-weight:700">💉 Spritzentag: heute nur locker gehen</div></div></div>`;
   const done = trainToday().length, wc = weekCount(), p = PLANS[nextPlan()];
   return `<div class="card row between"><div><div class="mut small">🏋️ Training · Woche ${wc}/3</div>
@@ -1019,6 +1023,18 @@ function finishSession(){
 function vTraining(){
   if (!S.stats.trainFrom){ S.stats.trainFrom = dayKey(); save(); }
   if (S.sess) return vSession();
+  if (trainPaused()){
+    $("#view").innerHTML = `<h2>Training</h2>
+      <div class="card" style="text-align:center;padding:28px 18px">
+        <div style="font-size:48px">⏸️</div>
+        <div style="font-size:22px;font-weight:700;margin:8px 0">Pausiert bis ${pauseDate()}</div>
+        <div class="mut">Erst Rücken und Nacken klären lassen. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
+      </div>
+      <div class="card mut small">Gehen nur, wenn es nicht wehtut. Werden die Schmerzen schlimmer, strahlen sie aus oder wird etwas taub: nicht bis zum Termin warten.</div>
+      <button class="btn sec full" id="unpause">Pause beenden (Arzt hat grünes Licht gegeben)</button>`;
+    $("#unpause").onclick = () => { if (confirm("Training wieder starten?")){ S.settings.trainPause = ""; S.stats.trainFrom = dayKey(); save(); render(); } };
+    return;
+  }
   const np = nextPlan(), wc = weekCount(), inj = !!S.inj[dayKey()], today = trainToday();
   const hist = S.workouts.slice(-8).reverse().map(w => `<div class="entry"><div class="nm"><div>${PLANS[w.type] ? PLANS[w.type].n : w.type}</div>
     <div class="mut small">${parseKey(w.date).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}${w.type === "W" ? "" : " · " + Object.values(w.sets).reduce((a,x)=>a+x.length,0) + " Sätze"} · ${w.min} Min.</div></div>
