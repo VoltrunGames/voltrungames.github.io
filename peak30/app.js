@@ -51,7 +51,17 @@ function addWater(ml){ const d = day(dayKey()); ml = Math.round(ml); if (!ml) re
 function undoWater(){ const d = day(dayKey()); const last = (d.wl && d.wl.length) ? d.wl.pop() : S.settings.glass; d.w = Math.max(0, d.w - last); }
 function day(k){ return S.days[k] || (S.days[k] = { e:[], w:0, st:0 }); }
 function peekDay(k){ return S.days[k] || { e:[], w:0, st:0 }; }
-function goalKcal(k){ return parseKey(k).getDay() === 0 ? S.settings.kcalSun : S.settings.kcal; }
+function baseKcal(k){ return parseKey(k).getDay() === 0 ? S.settings.kcalSun : S.settings.kcal; }
+// Bewegung zurückbuchen: nur über der Grundbewegung, nur zur Hälfte, max. 500 kcal
+function earned(k){
+  if (S.settings.earn === false) return { steps:0, train:0, total:0 };
+  const d = peekDay(k), w = S.settings.startWeight || 83;
+  const steps = Math.max(0, (d.st || 0) - 3000) * 0.0005 * w * 0.5;
+  const train = (S.workouts || []).filter(x => x.date === k && x.type !== "W").reduce((a, x) => a + (x.min || 0) * 5 * 0.5, 0);
+  const total = Math.min(500, Math.round(steps + train));
+  return { steps:Math.round(steps), train:Math.round(train), total };
+}
+function goalKcal(k){ return baseKcal(k) + earned(k).total; }
 function totals(k){
   const d = peekDay(k); const t = { kcal:0, p:0, s:0, z:0, n:d.e.length };
   for (const e of d.e){ t.kcal += e.kcal; t.p += e.p; if (e.cat==="s") t.s += e.kcal; if (e.cat==="z") t.z += e.kcal; }
@@ -262,7 +272,7 @@ function vHeute(){
         <div><div class="lab">Wasser</div><div class="val" style="color:var(--r3)">${fmt(d.w)}<span>/${fmt(st.water)} ml</span></div></div>
       </div>
     </div>
-    <div class="leftline ${over?"over":""}">${over ? fmt(-left) + " kcal über dem Ziel" : "Noch <b>" + fmt(left) + " kcal</b> übrig"}</div>
+    <div class="leftline ${over?"over":""}">${over ? fmt(-left) + " kcal über dem Ziel" : "Noch <b>" + fmt(left) + " kcal</b> übrig"}${(() => { const ea = earned(k); return ea.total ? `<br><span class="small">inkl. <b style="color:var(--r2)">+${fmt(ea.total)} kcal</b> durch Bewegung${ea.train ? " (Schritte " + fmt(ea.steps) + " · Training " + fmt(ea.train) + ")" : ""}</span>` : ""; })()}</div>
     <div class="grid2">
       <div class="card"><div class="mut small">🧂 Snack-Budget</div><div style="font-weight:800">${fmt(t.s)} / ${st.snack}</div>${bar(t.s, st.snack, "var(--snack)")}</div>
       <div class="card"><div class="mut small">🍫 Süß-Budget</div><div style="font-weight:800">${fmt(t.z)} / ${st.sweet}</div>${bar(t.z, st.sweet, "var(--sweet)")}</div>
@@ -881,17 +891,19 @@ function vMehr(){
         ${f("glass","Glasgröße (ml)",st.glass)}
         ${f("startWeight","Startgewicht (kg)",st.startWeight)}${f("goalWeight","Zielgewicht (kg)",st.goalWeight)}
       </div>
+      <div class="row between" style="margin-top:14px"><div><div>🏃 Bewegung zurückbuchen</div><div class="mut small">Schritte über 3.000 + Training, zur Hälfte, max. +500 kcal</div></div>
+        <button class="btn ${st.earn === false ? "sec" : ""}" id="earnT" type="button">${st.earn === false ? "Aus" : "An"}</button></div>
       ${f("birthday","Geburtstag (für den Countdown)",st.birthday,"date")}
       <button class="btn full" id="setSave" style="margin-top:14px">Speichern</button>
     </div>
-    <div class="card">
+${NATIVE ? "" : `    <div class="card">
       <div style="font-weight:800;margin-bottom:4px">🚶 Schritte automatisch (Kurzbefehl)</div>
       <div class="mut small">Kurzbefehle-App → neuer Kurzbefehl:<br>
         1. „Gesundheitsstichproben suchen“: Schritte, heute, gruppiert nach Tag<br>
         2. „Statistik berechnen“: Summe<br>
         3. „URL öffnen“: <code style="word-break:break-all">${esc(base)}?steps=</code> + Ergebnis<br>
         Den Kurzbefehl auf den Homescreen legen oder als Automation abends laufen lassen.</div>
-    </div>
+    </div>`}
     ${NATIVE ? `<div class="card">
       <div class="row between"><div style="font-weight:800">🔔 Erinnerungen</div>
         <button class="btn ${S.rem.on?"":"sec"}" id="remOn">${S.rem.on?"An":"Aus"}</button></div>
@@ -904,6 +916,7 @@ function vMehr(){
     </div>` : `<div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen in der Web-Version über die Erinnerungen-App deines iPhones. In der iPhone-App kommen sie direkt aus Peak30.</div>`}
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
+  $("#earnT").onclick = () => { st.earn = st.earn === false; save(); render(); };
   $("#setSave").onclick = () => {
     for (const k of Object.keys(st)){
       const el = $("#s_"+k); if (!el) continue;
