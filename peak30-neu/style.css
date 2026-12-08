@@ -266,3 +266,6 @@ details.more[open]>summary::after{content:" ▴"}
 details.card.more>summary{color:inherit}
 #undoBar{position:fixed;left:12px;right:12px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:60;background:#3c3c3c;color:#fff;border-radius:16px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.2);animation:popIn .25s}
 #undoBar button{background:none;border:0;color:#7fd8ff;font-weight:800;font-size:15px}
+
+.grid2>*{min-width:0}
+input[type=time],input[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;display:block;text-align:center}

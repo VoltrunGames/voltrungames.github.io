@@ -1428,8 +1428,8 @@ function wizStep(){
     <div><label>Gewicht (kg)</label><input id="wW" type="number" inputmode="decimal" value="${esc(P.weight)}" placeholder="80"></div></div>
     <div class="mut small" style="margin-top:8px">Am besten morgens nüchtern gewogen.</div>`;
   if (st === 2) html = `<h2>Wie sieht dein Alltag aus?</h2><div class="mut small">Ohne Sport, der wird extra über Schritte und Training angerechnet.</div>${tiles(ACT, "act", true)}
-    <h3>Schlaf</h3><div class="grid2"><div><label>Ich stehe meist auf um</label><input id="wWake" type="time" value="${esc(P.wake)}"></div>
-    <div><label>Ich gehe meist schlafen um</label><input id="wBed" type="time" value="${esc(P.bed)}"></div></div>
+    <h3>Schlaf</h3><div class="grid2"><div><label>☀️ Aufstehen</label><input id="wWake" type="time" value="${esc(P.wake)}"></div>
+    <div><label>🌙 Schlafen gehen</label><input id="wBed" type="time" value="${esc(P.bed)}"></div></div>
     <div class="mut small" style="margin-top:6px">Daraus stellt die App „Küche zu“ und deine Erinnerungen ein.</div>`;
   if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now", false, true)}`;
   if (st === 4){ const hr = healthyRange(P.height);
