@@ -1624,10 +1624,10 @@ function vTraining(){
       <div class="card" style="text-align:center;padding:28px 18px">
         <img src="img/empty-pause.webp" alt="" style="width:150px;height:150px">
         <div style="font-size:22px;font-weight:700;margin:8px 0">Pausiert bis ${pauseDate()}</div>
-        <div class="mut">Erst gesund werden und ärztlich abklären lassen. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
+        <div class="mut">Erholung geht vor. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
       </div>
-      <div class="card mut small">Gehen nur, wenn es nicht wehtut. Werden die Schmerzen schlimmer, strahlen sie aus oder wird etwas taub: nicht bis zum Termin warten.</div>
-      <button class="btn sec full" id="unpause">Pause beenden (Arzt hat grünes Licht gegeben)</button>`;
+      <div class="card mut small">Bei einer Verletzung: Gehen nur, wenn es nicht wehtut. Werden Schmerzen schlimmer, strahlen sie aus oder wird etwas taub, nicht abwarten, sondern ärztlich abklären lassen.</div>
+      <button class="btn sec full" id="unpause">Pause jetzt beenden</button>`;
     $("#unpause").onclick = () => { if (confirm("Training wieder starten?")){ S.settings.trainPause = ""; S.stats.trainFrom = dayKey(); save(); render(); } };
     return;
   }
@@ -1657,6 +1657,7 @@ function vTraining(){
     <div class="card" style="margin-top:12px">
       <div class="row between"><div>🦴 Schonmodus (Nacken/Rücken)<div class="mut small">Nur Beine und Gehen</div></div><button class="btn ${S.settings.neckSafe ? "" : "sec"}" id="neckT">${S.settings.neckSafe ? "An" : "Aus"}</button></div>
       <div class="row between" style="margin-top:10px"><div>🛌 Heute Ruhetag<div class="mut small">z. B. Spritze, krank, Muskelkater</div></div><button class="btn ${inj ? "" : "sec"}" id="injT">${inj ? "Ja" : "Nein"}</button></div>
+      <div class="row between" style="margin-top:10px"><div>⏸️ Trainingspause<div class="mut small">Verletzung, Krankheit, Urlaub: keine Minus-XP</div></div><button class="btn sec" id="pauseT">Einlegen</button></div>
       <div class="row between" style="margin-top:10px"><div>⏱ Satzpause</div><div class="seg" id="restSeg" style="margin:0">${[60,75,90,120].map(v => `<button data-r="${v}" class="${(S.settings.rest||75)===v?"on":""}">${v}s</button>`).join("")}</div></div>
     </div>
     <h3>Letzte Trainings</h3>
@@ -1664,6 +1665,17 @@ function vTraining(){
   document.querySelectorAll("[data-start]").forEach(b => b.onclick = () => startSession(b.dataset.start));
   const wb = $("#walkBtn"); if (wb) wb.onclick = () => { if (confirm("30 Minuten auf dem Laufband gegangen? Das zählt als Training.")){ S.workouts.push({ id:uid(), date:dayKey(), type:"W", sets:{}, min:30 }); toast("🚶 Laufband als Training gespeichert"); commit(); } };
   $("#neckT").onclick = () => { S.settings.neckSafe = !S.settings.neckSafe; save(); render(); };
+  $("#pauseT").onclick = () => {
+    const def = addDays(dayKey(), 14);
+    openSheet(`<h2>⏸️ Trainingspause</h2>
+      <div class="mut">Bis wann? In der Zeit zeigt die App kein Training an und zieht keine XP für fehlende Trainings ab. Essen und Wasser laufen normal weiter.</div>
+      <label>Training geht wieder los am</label><input id="pDate" type="date" value="${def}" min="${addDays(dayKey(), 1)}">
+      <div class="seg" style="margin-top:10px">${[7,14,28].map(n => `<button data-pd="${n}">${n} Tage</button>`).join("")}</div>
+      <button class="btn full" id="pOk" style="margin-top:14px">Pause starten</button>`);
+    document.querySelectorAll("[data-pd]").forEach(x => x.onclick = () => { $("#pDate").value = addDays(dayKey(), +x.dataset.pd); });
+    $("#pOk").onclick = () => { const v = $("#pDate").value; if (!v || v <= dayKey()) return toast("Bitte ein Datum in der Zukunft wählen");
+      S.settings.trainPause = v; save(); closeSheet(); toast("⏸️ Pause bis " + parseKey(v).toLocaleDateString("de-DE")); render(); };
+  };
   $("#injT").onclick = () => { const k = dayKey(); if (S.inj[k]) delete S.inj[k]; else S.inj[k] = true; save(); render(); };
   document.querySelectorAll("#restSeg button").forEach(b => b.onclick = () => { S.settings.rest = +b.dataset.r; save(); render(); });
   document.querySelectorAll("[data-dwo]").forEach(b => b.onclick = () => { if (confirm("Training löschen?")){ S.workouts = S.workouts.filter(w => w.id !== b.dataset.dwo); commit(); } });
