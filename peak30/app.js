@@ -1011,22 +1011,27 @@ function vLevel(){
 
 // ---------- Profil & automatische Ziele ----------
 const BODY_NOW = [
-  ["schlank","🧍","Schlank",[12,20]], ["normal","🙂","Normal",[18,26]], ["skinnyfat","🫤","Dünne Arme, Bauch",[22,30]],
-  ["bauch","🍔","Etwas mehr drauf",[26,34]], ["viel","🛋️","Deutlich übergewichtig",[32,40]], ["sport","💪","Sportlich",[14,22]]
+  ["duenn","🦴","Sehr schlank / dünn",[9,17]], ["schlank","🧍","Schlank",[12,20]], ["normal","🙂","Normal",[18,26]],
+  ["skinnyfat","🫤","Dünne Arme, Bauch",[22,30]], ["bauch","🍔","Etwas mehr drauf",[26,34]], ["viel","🛋️","Deutlich übergewichtig",[32,40]],
+  ["sport","💪","Sportlich",[14,22]], ["kraeftig","🐻","Kräftig, Muskeln + Bauch",[24,32]]
 ];
 const BODY_WISH = [
-  ["definiert","🔪","Schlank & definiert",[12,20],0], ["athletisch","🏃","Athletisch",[14,22],1.5],
+  ["definiert","✨","Schlank & definiert",[12,20],0], ["athletisch","🏃","Athletisch",[14,22],1.5],
   ["muskulos","🏋️","Muskulös",[15,23],4], ["fitter","❤️","Einfach fitter & gesünder",[18,26],0]
 ];
 const ACT = [["sit","🪑","Sitzend","Büro, Homeoffice, Zocken",1.2,5000],["light","🚶","Leicht aktiv","viel auf den Beinen, Einkaufen, Kinder",1.35,7000],
   ["active","🔨","Aktiv","körperliche Arbeit, Schichtdienst",1.5,8000],["very","🏗️","Sehr aktiv","Bau, Lager, viel Sport",1.7,9000]];
 const r50 = n => Math.round(n/50)*50, r5 = n => Math.round(n/5)*5;
 function ageOf(bd){ if (!bd) return null; const b = new Date(bd), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; }
+function healthyRange(h){ const m = (h/100)**2; return [Math.ceil(18.5*m), Math.floor(25*m)]; }
+function goalFor(P, wishId){ return suggestGoalWeight(Object.assign({}, P, { wish:wishId })); }
 function suggestGoalWeight(P){
   const sex = P.sex === "w" ? 1 : 0, now = BODY_NOW.find(b => b[0] === P.now), wish = BODY_WISH.find(b => b[0] === P.wish);
   if (!now || !wish || !P.weight) return P.weight;
   const lean = P.weight * (1 - now[3][sex]/100) + wish[4] * (P.sex === "w" ? 0.6 : 1);
-  return Math.round(lean / (1 - wish[3][sex]/100) * 2) / 2;
+  let g = Math.round(lean / (1 - wish[3][sex]/100) * 2) / 2;
+  if (P.height) g = Math.max(g, healthyRange(P.height)[0]);
+  return g;
 }
 function calcGoals(P){
   const age = ageOf(P.birthday) || 30, w = P.weight, h = P.height, female = P.sex === "w";
@@ -1077,13 +1082,16 @@ function wizStep(){
     <div class="mut small" style="margin-top:8px">Am besten morgens nüchtern gewogen.</div>`;
   if (st === 2) html = `<h2>Wie sieht dein Alltag aus?</h2><div class="mut small">Ohne Sport, der wird extra über Schritte und Training angerechnet.</div>${tiles(ACT, "act", true)}`;
   if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now")}`;
-  if (st === 4) html = `<h2>Wo willst du hin?</h2>${tiles(BODY_WISH, "wish")}`;
+  if (st === 4){ const hr = healthyRange(P.height);
+    html = `<h2>Wo willst du hin?</h2><div class="mut small">Gewichte geschätzt für ${P.height} cm und deinen Körperbau (±2–3 kg).</div>
+    <div class="tiles">${BODY_WISH.map(a => `<button class="tile ${P.wish===a[0]?"on":""}" data-t="${a[0]}"><span>${a[1]}</span><b>${a[2]}</b><small>für dich ca. <b style="color:var(--r2)">${String(goalFor(P, a[0])).replace(".", ",")} kg</b></small></button>`).join("")}</div>
+    <div class="mut small" style="margin-top:10px">Gesunder Bereich für ${P.height} cm: ${hr[0]}–${hr[1]} kg. Du wiegst ${String(P.weight).replace(".", ",")} kg.</div>`; }
   if (st === 5){
     if (!P.goalWeight) P.goalWeight = suggestGoalWeight(P);
     html = `<h2>Ziel</h2>
       <div class="grid2"><div><label>Zielgewicht (kg)</label><input id="wGW" type="number" inputmode="decimal" value="${esc(P.goalWeight)}"></div>
       <div><label>Bis wann?</label><input id="wGD" type="date" value="${esc(P.goalDate)}"></div></div>
-      <div class="mut small" style="margin-top:6px">Vorschlag aus deinem Körperbau: ${suggestGoalWeight(P)} kg. Das ist eine Schätzung, du kannst es ändern.</div>
+      <div class="mut small" style="margin-top:6px">Vorschlag für „${(BODY_WISH.find(b => b[0] === P.wish) || [,,""])[2]}“: ${String(suggestGoalWeight(P)).replace(".", ",")} kg · gesunder Bereich für ${P.height} cm: ${healthyRange(P.height).join("–")} kg.</div>
       <div class="row between" style="margin-top:14px"><div><div>🍕 Lockerer Sonntag</div><div class="mut small">Sonntags +400 kcal, dafür Mo–Sa etwas weniger</div></div>
         <button class="btn ${P.sunday?"":"sec"}" id="wSun" type="button">${P.sunday?"An":"Aus"}</button></div>
       <div id="wRes"></div>`;
@@ -1101,6 +1109,7 @@ function wizStep(){
   const showRes = () => {
     readInputs(); const box = $("#wRes"); if (!box) return;
     if (!(P.goalWeight > 30) || !P.goalDate){ box.innerHTML = ""; return; }
+    if (P.goalWeight < healthyRange(P.height)[0]){ box.innerHTML = `<div class="banner bad" style="margin-top:12px">${String(P.goalWeight).replace(".", ",")} kg liegt unter dem gesunden Bereich für ${P.height} cm (ab ${healthyRange(P.height)[0]} kg). Bitte ein höheres Ziel wählen.</div>`; return; }
     const G = calcGoals(P), age = ageOf(P.birthday);
     const pace = G.mode === "abnehmen" ? `ca. ${r1(G.rate).toLocaleString("de-DE")} kg pro Woche abnehmen` : G.mode === "aufbauen" ? `ca. ${r1(G.rate).toLocaleString("de-DE")} kg pro Woche zunehmen (Muskelaufbau)` : "Gewicht halten, Körper formen";
     box.innerHTML = `<h3>Deine Ziele</h3>
@@ -1129,6 +1138,7 @@ function wizStep(){
     if (st === 4 && !P.wish) return toast("Bitte eins auswählen");
     if (st < total - 1){ wiz.step++; wizStep(); return; }
     if (!(P.goalWeight > 30) || !P.goalDate) return toast("Bitte Zielgewicht und Datum eintragen");
+    if (P.goalWeight < healthyRange(P.height)[0]) return toast("Ziel liegt unter dem gesunden Bereich");
     const G = calcGoals(P), so = S.settings;
     Object.assign(so, { kcal:G.kcal, kcalSun:G.kcalSun, protein:G.protein, water:G.water, steps:G.steps, snack:G.snack, sweet:G.sweet,
       startWeight:P.weight, goalWeight:P.goalWeight, birthday:P.birthday, goalDate:P.goalDate });
