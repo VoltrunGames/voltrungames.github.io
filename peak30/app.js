@@ -503,6 +503,52 @@ function copyDaySheet(from, to){
   draw();
 }
 
+// ---------- Eigene Lebensmittel & Favoriten verwalten ----------
+function foodManager(){
+  const own = Object.entries(S.myFoods).sort((a, b) => a[1].name.localeCompare(b[1].name));
+  const favs = Object.entries(S.uses).filter(([, u]) => u.it).sort((a, b) => b[1].n - a[1].n);
+  openSheet(`<h2>✏️ Lebensmittel verwalten</h2>
+    <button class="btn full" id="fmNew">➕ Neues Lebensmittel anlegen</button>
+    <h3>Eigene & gescannte (${own.length})</h3>
+    ${own.length ? own.map(([key, f]) => `<div class="entry tap" data-fedit="${esc(key)}"><span class="dot" style="background:${CAT[f.cat||"m"].c}"></span>
+      <div class="nm"><div>${esc(f.name)}</div><div class="mut small">${fmt(f.kcal100)} kcal · ${r1(f.p100)} g Eiweiß / 100 g${f.barcode ? " · 🏷️" : ""}</div></div><div class="kc">✏️</div></div>`).join("")
+      : `<div class="empty">Noch keine. Gescannte Produkte landen automatisch hier.</div>`}
+    <h3>Favoriten (${favs.length})</h3>
+    <div class="mut small" style="margin-bottom:6px">Erscheinen oben unter „Essen“. ✕ nimmt sie aus der Liste, deine Einträge bleiben.</div>
+    ${favs.map(([name, u]) => `<div class="entry"><div class="nm"><div>${esc(name)}</div><div class="mut small">${u.n}× gegessen</div></div><button class="del" data-fdel="${esc(name)}">✕</button></div>`).join("") || `<div class="empty">Noch keine Favoriten.</div>`}`);
+  $("#fmNew").onclick = () => foodEdit(null);
+  document.querySelectorAll("[data-fedit]").forEach(el => el.onclick = () => foodEdit(el.dataset.fedit));
+  document.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => { delete S.uses[b.dataset.fdel]; save(); foodManager(); if (tab === "essen") results(); });
+}
+function foodEdit(key){
+  const f = key ? S.myFoods[key] : { name:"", kcal100:"", p100:"", portion:"Portion", portionG:100, cat:curCat || "m" };
+  let cat = f.cat || "m";
+  openSheet(`<h2>${key ? "Lebensmittel bearbeiten" : "Neues Lebensmittel"}</h2>
+    <label>Name</label><input id="fN" value="${esc(f.name)}" placeholder="z. B. Omas Frikadelle">
+    <div class="grid2"><div><label>kcal pro 100 g</label><input id="fK" type="number" inputmode="decimal" value="${esc(f.kcal100)}"></div>
+      <div><label>Eiweiß pro 100 g</label><input id="fP" type="number" inputmode="decimal" value="${esc(f.p100)}"></div></div>
+    <div class="grid2"><div><label>Portion heißt</label><input id="fU" value="${esc(f.unitName || f.portion || "Portion")}"></div>
+      <div><label>Portion wiegt (g)</label><input id="fG" type="number" inputmode="decimal" value="${esc(f.unitG || f.portionG || 100)}"></div></div>
+    <label>Kategorie</label>${catSeg("fcs", cat)}
+    ${f.barcode ? `<div class="mut small" style="margin-top:8px">🏷️ Barcode ${esc(f.barcode)}: beim nächsten Scan gelten deine Werte.</div>` : ""}
+    <button class="btn full" id="fSave" style="margin-top:14px">Speichern</button>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="fBack" style="flex:1">← Zurück</button>${key ? `<button class="btn bad" id="fDel" style="flex:1">Löschen</button>` : ""}</div>`);
+  bindSeg("fcs", c => cat = c);
+  const num = id => parseFloat(String($(id).value).replace(",", "."));
+  $("#fBack").onclick = foodManager;
+  $("#fSave").onclick = () => {
+    const name = $("#fN").value.trim(), k = num("#fK"), pp = num("#fP") || 0, g = num("#fG") || 100, u = $("#fU").value.trim() || "Portion";
+    if (!name) return toast("Bitte einen Namen eingeben"); if (!(k >= 0 && k < 1000)) return toast("kcal pro 100 g prüfen");
+    if (pp > 100) return toast("Eiweiß pro 100 g prüfen");
+    const nf = Object.assign({}, f, { name, kcal100:r1(k), p100:r1(pp), portion:u, portionG:g, unitName:u, unitG:g, cat, src:"Eigene" });
+    const kk = key || ("n" + uid()); S.myFoods[kk] = nf;
+    if (key && f.name !== name && S.uses[f.name]){ S.uses[name] = S.uses[f.name]; delete S.uses[f.name]; }
+    if (S.uses[name] && S.uses[name].it && !S.uses[name].it.dish) Object.assign(S.uses[name].it, { name, kcal100:nf.kcal100, p100:nf.p100, cat });
+    save(); toast("✓ Gespeichert"); foodManager(); if (tab === "essen") results();
+  };
+  const fd = $("#fDel"); if (fd) fd.onclick = () => { if (confirm("„" + f.name + "“ löschen? Deine Einträge bleiben.")){ delete S.myFoods[key]; save(); foodManager(); if (tab === "essen") results(); } };
+}
+
 function vEssen(){
   if (essenMode === "fridge") return vFridge();
   if (essenMode === "shop") return vShop();
@@ -538,6 +584,7 @@ function results(){
         <div class="nm"><div>${esc(m.name)}</div><div class="mut small">${m.items.map(i => esc(i.name)).join(", ")}</div></div>
         <div class="kc">${fmt(m.items.reduce((a, i) => a + i.kcal, 0))}</div><button class="del" data-mdel="${m.id}">✕</button></div>`).join("") : "")
       + (favs.length ? `<h3>⭐ Deine Favoriten</h3>` + favs.map(itemLine).join("") : "")
+      + `<button class="btn sec full" id="manFoods" style="margin:10px 0 2px">✏️ Eigene Lebensmittel & Favoriten verwalten</button>`
       + `<h3>Deine Plan-Rezepte & Snacks</h3>` + tips.map((it,i) => itemLine(it, i+off)).join("");
   } else {
     const words = qq.split(/\s+/);
@@ -549,6 +596,7 @@ function results(){
     $("#qAsQuick").onclick = () => quickSheet(query.trim());
   }
   box.querySelectorAll("[data-it]").forEach(el => el.onclick = () => addSheet(shownItems[+el.dataset.it]));
+  const mf = $("#manFoods"); if (mf) mf.onclick = () => foodManager();
   box.querySelectorAll("[data-meal]").forEach(el => el.onclick = () => { const m = S.meals.find(x => x.id === el.dataset.meal); if (m) logMeal(m); });
   box.querySelectorAll("[data-mdel]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const m = S.meals.find(x => x.id === b.dataset.mdel);
     if (m && confirm("Mahlzeit „" + m.name + "“ löschen? Deine Einträge bleiben.")){ S.meals = S.meals.filter(x => x !== m); save(); results(); } });
@@ -1298,6 +1346,11 @@ ${NATIVE ? "" : `    <div class="card">
     </div>`}
     <button class="btn sec full" id="remBtn" style="padding:15px;margin-bottom:12px">🔔 Erinnerungen & Supplements</button>
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
+    <div class="card">
+      <div style="font-weight:800;margin-bottom:4px">ℹ️ Wichtig</div>
+      <div class="mut small">Peak30 gibt Richtwerte und ersetzt keinen ärztlichen Rat. Bei Vorerkrankungen, in der Schwangerschaft oder bei Essstörungen bitte vorher ärztlich abklären. Nicht für Personen unter 18.</div>
+      <div class="grid2" style="margin-top:10px"><a class="btn sec" href="https://voltrungames.github.io/peak30/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a><a class="btn sec" href="https://voltrungames.github.io/peak30/datenschutz.html#impressum" target="_blank" rel="noopener">Impressum</a></div>
+    </div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
   $("#profBtn").onclick = () => profileWizard(false);
   $("#earnT").onclick = () => { st.earn = st.earn === false; save(); render(); };
@@ -1833,7 +1886,20 @@ if (!S.stats.phase0Set){ S.stats.phase0Set = true; save(); }
   if (msg){ save(); setTimeout(() => toast(msg, "lvlup"), 600); }
 })();
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
-if (!S.profile && !S.profileSkipped && !Object.keys(S.days).length && !Object.keys(S.weights).length) setTimeout(() => profileWizard(true), 300);
+if (!S.stats.welcomeOk && Object.keys(S.days).length) { S.stats.welcomeOk = true; save(); }
+if (!S.stats.welcomeOk) setTimeout(() => {
+  openSheet(`<h2>Willkommen bei Peak30 👋</h2>
+    <div style="margin:6px 0 12px">Kalorien, Eiweiß, Wasser und Training an einem Ort: mit Scanner, Rezepten und XP. Kostenlos, ohne Konto, ohne Werbung.</div>
+    <div class="card small">🔒 <b>Deine Daten bleiben auf deinem Handy.</b> Es gibt kein Konto und keinen Server. Nur beim Scannen und Suchen fragt die App die freie Datenbank Open Food Facts.</div>
+    <div class="card small">🩺 <b>Kein ärztlicher Rat.</b> Peak30 rechnet mit Richtwerten. Bei Vorerkrankungen, Schwangerschaft oder Essstörungen sprich bitte vorher mit deiner Ärztin oder deinem Arzt.</div>
+    <label class="row" style="gap:10px;align-items:center;margin-top:10px"><input type="checkbox" id="w18" style="width:22px;height:22px"> <span>Ich bin mindestens 18 Jahre alt und habe den <a href="https://voltrungames.github.io/peak30/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a> gelesen.</span></label>
+    <button class="btn full" id="wOk" style="margin-top:14px">Los geht's</button>`);
+  $("#sheetX").style.display = "none";
+  $("#wOk").onclick = () => { if (!$("#w18").checked) return toast("Bitte bestätigen");
+    S.stats.welcomeOk = true; save(); closeSheet();
+    if (!S.profile && !S.profileSkipped) setTimeout(() => profileWizard(true), 250); };
+}, 300);
+else if (!S.profile && !S.profileSkipped && !Object.keys(S.days).length && !Object.keys(S.weights).length) setTimeout(() => profileWizard(true), 300);
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
 if (NATIVE){ syncSteps(false); if (!S.rem.init){ S.rem.init = true; S.rem.on = true; if (S.rem.water === "11:00,14:00,17:00,20:00") S.rem.water = D0.rem.water; save(); } scheduleReminders(S.rem.on); }
