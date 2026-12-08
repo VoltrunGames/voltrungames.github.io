@@ -65,7 +65,14 @@ const clockHM = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minu
 const cloneEntry = (e, slot) => { const c = Object.assign({}, e, { id:uid(), t:clockHM() }); if (slot) c.slot = slot; return c; };
 // Bilder (Gemini-Raster, zugeschnitten als WebP in img/)
 const ic = (n, sz) => `<img class="ic" src="img/ic-${n}.webp" alt="" width="${sz||22}" height="${sz||22}">`;
-const emptyImg = (n, text) => `<div class="emptyImg"><img src="img/empty-${n}.webp" alt=""><div>${text}</div></div>`;
+// Maskottchen „Peaky“: Pose = Datei in img/mascot/, Animation per CSS-Klasse a-<pose>
+const peaky = (pose, sz, cls) => `<img class="peaky a-${pose} ${cls||""}" src="img/mascot/${pose}.webp" alt="" width="${sz||104}" height="${sz||104}">`;
+const EMPTY_POSE = { food:"eat", fridge:"shop", shop:"shop", pause:"rest", welcome:"wave" };
+const emptyImg = (n, text) => `<div class="emptyImg">${peaky(EMPTY_POSE[n] || "think", 120)}<div>${text}</div></div>`;
+function confetti(){ const C = ["#58cc02","#1cb0f6","#ff4b4b","#ffc800","#ce82ff"];
+  for (let i = 0; i < 60; i++){ const d = document.createElement("div"); d.className = "conf"; d.style.left = Math.random()*100 + "vw";
+    d.style.background = C[i % 5]; d.style.animationDelay = Math.random()*.4 + "s"; document.body.appendChild(d); setTimeout(() => d.remove(), 2300); } }
+const sexOf = () => (S.profile && S.profile.sex === "w") ? "w" : "m";
 const ACH_IMG = ["first-entry","first-scan","scan-pro","water7","protein7","goal7","streak7","streak30","streak100","supps30","steps10k","first-weigh","waist","1kg","3kg","5kg","goal-weight","photos4","first-train","train10","train-week","backup","kitchen7"];
 const rankOf = L => { let r = P30_TITLES[0][0]; for (const [l] of P30_TITLES) if (L >= l) r = l; return r; };
 const rankImg = (L, sz) => `<img src="img/rank-${rankOf(L)}.webp" alt="" width="${sz}" height="${sz}">`;
@@ -247,7 +254,8 @@ function commit(){
   else if (xp < S.xpSeen) toast("−" + (S.xpSeen - xp) + " XP", "minus");
   if (L > S.lvlSeen) setTimeout(() => {
     const newRank = rankOf(L) > rankOf(S.lvlSeen || 1) || L === 1;
-    openSheet(`<div class="lvlSheet"><img src="img/${newRank ? "rank-" + rankOf(L) : "levelup"}.webp" alt="">
+    confetti();
+    openSheet(`<div class="lvlSheet">${newRank ? `<img src="img/rank-${rankOf(L)}.webp" alt="">` : peaky("champ", 180)}
       <div class="mut small">LEVEL UP</div><div class="big">Level ${L}</div><div style="font-weight:800;font-size:20px">${titleOf(L)}</div>
       ${newRank ? `<div class="mut" style="margin-top:6px">Neuer Rang freigeschaltet!</div>` : ""}
       <button class="btn full" id="lvOk" style="margin-top:16px">Weiter so 💪</button></div>`);
@@ -274,6 +282,23 @@ function ring(val, max, color){
     <circle cx="75" cy="75" r="${R}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-f)}"/></svg>`;
 }
 // Drei Ringe ineinander wie bei Apple Fitness. rings: [{v, max, c}]
+function peakyMood(k, t, d, g, closed, past){
+  const st = S.settings, h = new Date().getHours(), left = g - t.kcal, pLeft = st.protein - t.p;
+  if (past) return { pose:"think", text:"Du schaust dir einen vergangenen Tag an." };
+  if (closed) return { pose:"sleep", text:"Küche ist zu. Zähne putzen, Wasser trinken, ab ins Bett. 💤" };
+  const yk = addDays(k, -1);
+  if (h < 12 && S.stats.penaltyFrom && yk >= S.stats.penaltyFrom && dayPenalty(yk).length >= 2) return { pose:"sad", text:"Gestern lief's nicht so. Egal – heute holen wir uns die XP zurück!" };
+  if (t.n && left >= -100 && left <= g*0.25 && pLeft <= 0 && d.w >= st.water) return { pose:"cheer", text:"Alle Ziele geschafft! Du bist ein Gipfelstürmer. 🎉" };
+  if (trainToday().length) return { pose:"flex", text:"Training erledigt! Deine Muskeln sagen danke. 💪" };
+  const should = st.water * Math.min(1, Math.max(0, (h - 8) / 14));
+  if (h >= 10 && d.w + 250 < should) return { pose:"drink", text:`Zeit für Wasser! Du hängst ${fmt(should - d.w)} ml hinterher.` };
+  if (!t.n && h < 12) return { pose:"wave", text:"Guten Morgen! Was gibt's zum Frühstück?" };
+  if (h >= 18 && left > 100) return { pose:"think", text:`Noch ${fmt(left)} kcal frei. Schau unten, was noch passt.` };
+  if (h >= 14 && pLeft > 30) return { pose:"eat", text:`Noch ${r0(pLeft)} g Eiweiß offen. Skyr oder ein Shake?` };
+  if (left < -100) return { pose:"sad", text:"Etwas drüber heute. Kein Drama – morgen ist ein neuer Tag." };
+  if (!t.n) return { pose:"wave", text:"Hey! Trag dein erstes Essen ein, dann geht's los." };
+  return { pose:"thumbs", text:`Läuft! Noch ${fmt(Math.max(0, left))} kcal übrig.` };
+}
 function rings3(rs){
   const S0 = 170, W = 17, gap = 3; let out = "";
   rs.forEach((r, i) => {
@@ -284,9 +309,9 @@ function rings3(rs){
   });
   return `<svg width="${S0}" height="${S0}" viewBox="0 0 ${S0} ${S0}" style="transform:rotate(-90deg)">${out}</svg>`;
 }
-function bar(val, max, color){
+function bar(val, max, color, goodOver){
   const f = Math.max(0, Math.min(1, max ? val/max : 0));
-  return `<div class="bar"><div style="width:${f*100}%;background:${val>max?"var(--bad)":color}"></div></div>`;
+  return `<div class="bar"><div style="width:${f*100}%;background:${val>max && !goodOver ? "var(--bad)" : color}"></div></div>`;
 }
 
 // ---------- Heute ----------
@@ -308,7 +333,7 @@ function vHeute(){
   const hr = new Date().getHours();
   if (hr >= 10 && hr < 22){
     const should = st.water * Math.min(1, (hr-8)/14);
-    if (d.w + 250 < should) banners += `<div class="banner warn">💧 Du hängst ${fmt(should-d.w)} ml hinter deinem Wasserplan.</div>`;
+    // Wasser-Rückstand zeigt jetzt Peaky oben in der Sprechblase
   }
   const bk = S.stats.lastBackup ? (Date.now()-new Date(S.stats.lastBackup))/864e5 : 99;
   if (bk > 7 && Object.keys(S.days).length > 2) banners += `<div class="banner warn">💾 Zeit für ein Backup. <a href="#" id="goBk">Jetzt sichern</a></div>`;
@@ -338,13 +363,11 @@ function vHeute(){
   $("#view").innerHTML = `
     ${dayNav}
     ${banners}
-    <div class="card summary">
-      <div class="rings">${rings3([{ v:t.kcal, max:g, c:"var(--r1)" }, { v:t.p, max:st.protein, c:"var(--r2)" }, { v:d.w, max:st.water, c:"var(--r3)" }])}</div>
-      <div class="legend">
-        <div><div class="lab">Kalorien</div><div class="val" style="color:var(--r1)">${fmt(t.kcal)}<span>/${fmt(g)} kcal</span></div></div>
-        <div><div class="lab">Eiweiß</div><div class="val" style="color:var(--r2)">${r0(t.p)}<span>/${st.protein} g</span></div></div>
-        <div><div class="lab">Wasser</div><div class="val" style="color:var(--r3)">${fmt(d.w)}<span>/${fmt(st.water)} ml</span></div></div>
-      </div>
+    ${(() => { const m = peakyMood(k, t, d, g, closed, past); return `<div class="hero">${peaky(m.pose)}<div class="bubble">${m.text}</div></div>`; })()}
+    <div class="card stats">
+      <div class="stat"><div class="row"><span class="lab">🔥 Kalorien</span><span class="val">${fmt(t.kcal)} <span>/ ${fmt(g)}</span></span></div>${bar(t.kcal, g, t.kcal > g + 100 ? "var(--bad)" : "var(--r1)")}</div>
+      <div class="stat"><div class="row"><span class="lab">🥩 Eiweiß</span><span class="val">${r0(t.p)} <span>/ ${st.protein} g</span></span></div>${bar(t.p, st.protein, "var(--r2)", true)}</div>
+      <div class="stat"><div class="row"><span class="lab">💧 Wasser</span><span class="val">${fmt(d.w)} <span>/ ${fmt(st.water)} ml</span></span></div>${bar(d.w, st.water, "var(--r3)", true)}</div>
     </div>
     <div class="leftline ${over?"over":""}">${over ? fmt(-left) + " kcal über dem Ziel" : "Noch <b>" + fmt(left) + " kcal</b> übrig"}${(() => { const ea = earned(k); return ea.total ? `<br><span class="small">inkl. <b style="color:var(--r2)">+${fmt(ea.total)} kcal</b> durch Bewegung${ea.train ? " (Schritte " + fmt(ea.steps) + " · Training " + fmt(ea.train) + ")" : ""}</span>` : ""; })()}</div>
     <div class="grid2">
@@ -358,7 +381,7 @@ function vHeute(){
       <div class="grid3"><button class="btn blue stack" id="wGlass">🥛 Glas<span class="small">${gs} ml</span></button><button class="btn blue stack" id="w500">+500<span class="small">ml</span></button><button class="btn sec stack" id="wCustom">✏️ ml<span class="small">eingeben</span></button></div>
     </div>
     <div class="card row between">
-      <div><div class="mut small lbl">${ic("steps")} Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)")}</div>
+      <div><div class="mut small lbl">${ic("steps")} Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)", true)}</div>
       ${STEPS ? `<button class="btn sec" id="stSync">↻ Health</button>` : `<button class="btn sec" id="stEdit">Eintragen</button>`}
     </div>
     ${S.supps.length ? `<div class="card"><div class="row between"><div class="mut small lbl">${ic("supps")} Supplements ${S.supps.filter(x => suppTaken(d, x.id)).length}/${S.supps.length}</div><a href="#" id="goRem" class="small">Bearbeiten</a></div>
@@ -408,7 +431,7 @@ Gegessen:
 ${lines.join("\n") || "- nichts eingetragen"}`;
   try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – einfügen, wo du willst"); }
-  catch(e){ openSheet(`<h2>Tag kopieren</h2><div class="mut small">Text markieren und kopieren:</div><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
+  catch(e){ openSheet(`<h2>Tag kopieren</h2><div class="mut small">Text markieren und kopieren:</div><textarea style="width:100%;height:300px;background:#f2f3f0;color:#3c3c3c;border:2px solid #e5e5e5;border-radius:14px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
 }
 
 // Eintrag bearbeiten: Menge skaliert kcal/Eiweiß mit, oder Werte direkt ändern
@@ -1134,7 +1157,7 @@ Tage:
 ${lines.join("\n")}`;
   try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
   try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – einfügen, wo du willst"); }
-  catch(e){ openSheet(`<h2>Woche kopieren</h2><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
+  catch(e){ openSheet(`<h2>Woche kopieren</h2><textarea style="width:100%;height:300px;background:#f2f3f0;color:#3c3c3c;border:2px solid #e5e5e5;border-radius:14px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
 }
 function vKoerper(){
   if (koerperMode === "verlauf") return vVerlauf();
@@ -1768,7 +1791,7 @@ function vTraining(){
   if (trainPaused()){
     $("#view").innerHTML = `<h2>Training</h2>
       <div class="card" style="text-align:center;padding:28px 18px">
-        <img src="img/empty-pause.webp" alt="" style="width:150px;height:150px">
+        ${peaky("rest", 150)}
         <div style="font-size:22px;font-weight:700;margin:8px 0">Pausiert bis ${pauseDate()}</div>
         <div class="mut">Erholung geht vor. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
       </div>
@@ -1835,7 +1858,7 @@ function vSession(){
     <div style="height:12px"></div>
     ${pl.ex.map(id => { const e = EX[id], h = upHint(id), l = lastSets(id);
       return `<div class="card">
-        <img class="exImg" src="img/ex-${id}.webp" alt="" loading="lazy">
+        <img class="exImg" src="img/ex-${sexOf()}-${id}.webp" alt="" loading="lazy">
         <div class="row between"><div style="font-weight:700;font-size:18px">${e.n}</div><button class="infoBtn" data-tip="${id}">i</button></div>
         <div class="mut small">${pl.mini ? "3 Runden" : e.s + " Sätze"} · ${e.lo}–${e.hi} ${e.sec ? "Sek." : "Wdh."}${e.side ? " pro Seite" : ""}${l ? " · letztes Mal: " + l.map(x => (e.w ? String(x.w).replace(".", ",") + "×" : "") + x.r).join(", ") : ""}</div>
         ${h ? `<div class="hint">${h}</div>` : ""}
@@ -2061,7 +2084,7 @@ if (!S.stats.phase0Set){ S.stats.phase0Set = true; save(); }
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 if (!S.stats.welcomeOk && Object.keys(S.days).length) { S.stats.welcomeOk = true; save(); }
 if (!S.stats.welcomeOk) setTimeout(() => {
-  openSheet(`<img src="img/empty-welcome.webp" alt="" style="display:block;width:150px;height:150px;margin:0 auto">
+  openSheet(`<div style="text-align:center">${peaky("wave", 150)}</div>
     <h2 style="text-align:center">Willkommen bei Peak30</h2>
     <div style="margin:6px 0 12px">Kalorien, Eiweiß, Wasser und Training an einem Ort: mit Scanner, Rezepten und XP. Kostenlos, ohne Konto, ohne Werbung.</div>
     <div class="card small">🔒 <b>Deine Daten bleiben auf deinem Handy.</b> Es gibt kein Konto und keinen Server. Nur beim Scannen und Suchen fragt die App die freie Datenbank Open Food Facts.</div>
