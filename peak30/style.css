@@ -243,3 +243,7 @@ html,body,button,a,input,select,.entry,.list-item{touch-action:manipulation}
 .tile b{font-size:15px}
 .tile small{color:var(--mut);font-size:12px}
 .tile.on{box-shadow:inset 0 0 0 2px var(--r2);background:rgba(166,255,0,.1)}
+.suppRow{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.suppRow .btn{padding:9px 12px;font-size:14px}
+.suppEdit{padding:10px 0;border-bottom:1px solid var(--line)}
+.suppEdit:last-child{border-bottom:0}

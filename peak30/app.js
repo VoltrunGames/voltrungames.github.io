@@ -17,7 +17,7 @@ function defaults(){
   return {
     v:1,
     settings:{ kcal:1900, kcalSun:2500, protein:150, water:2000, snack:400, sweet:150, steps:4000,
-               close:"23:00", birthday:"", startWeight:83, goalWeight:76, glass:320, neckSafe:true, neckUntil:"2026-12-21", trainPause:"2026-12-21", rest:75 },
+               close:"23:00", birthday:"", startWeight:80, goalWeight:75, glass:250, neckSafe:false, neckUntil:"", trainPause:"", rest:75 },
     rem:{ on:false, water:"10:00,12:00,14:00,16:00,18:00,20:00", closeWarn:true, weigh:"07:30", sundayWaist:true, creatine:"10:00" },
     days:{}, weights:{}, waists:{}, myFoods:{}, uses:{},
     stats:{ scans:0, lastBackup:null, created:new Date().toISOString() },
@@ -33,7 +33,26 @@ S.shop = S.shop || [];
 S.workouts = S.workouts || [];
 S.stats = Object.assign({}, D0.stats, S.stats||{});
 S.rem = Object.assign({}, D0.rem, S.rem||{});
+// Supplements: wer schon Daten hat (Alexander), behält Kreatin; neue Nutzer starten ohne
+if (!S.supps){
+  S.supps = Object.keys(S.days).length ? [{ id:"kreatin", name:"Kreatin", dose:"5 g", time:S.rem.creatine || "" }] : [];
+  save();
+}
 function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){ toast("Speichern fehlgeschlagen!"); } }
+const SUPP_PRESETS = [
+  { id:"kreatin", name:"Kreatin", dose:"5 g", e:"💪" }, { id:"vitd", name:"Vitamin D3", dose:"1 Kapsel", e:"☀️" },
+  { id:"omega3", name:"Omega-3", dose:"1–2 Kapseln", e:"🐟" }, { id:"magnesium", name:"Magnesium", dose:"1 Tablette", e:"🌙" },
+  { id:"zink", name:"Zink", dose:"1 Tablette", e:"🛡️" }, { id:"multi", name:"Multivitamin", dose:"1 Tablette", e:"💊" },
+  { id:"eisen", name:"Eisen", dose:"1 Tablette", e:"🩸" }, { id:"b12", name:"Vitamin B12", dose:"1 Tablette", e:"🔋" },
+  { id:"ashwa", name:"Ashwagandha", dose:"1 Kapsel", e:"🌿" } ];
+const suppEmoji = id => (SUPP_PRESETS.find(p => p.id === id) || {}).e || "💊";
+const suppTaken = (d, id) => !!((d.sp && d.sp[id]) || (id === "kreatin" && d.kr));
+const allSupps = d => S.supps.length > 0 && S.supps.every(x => suppTaken(d, x.id));
+const anySupp = d => !!(d.kr || (d.sp && Object.values(d.sp).some(Boolean)));
+function toggleSupp(d, id, val){
+  d.sp = d.sp || {}; const v = val == null ? !suppTaken(d, id) : val;
+  if (v) d.sp[id] = true; else { delete d.sp[id]; if (id === "kreatin") d.kr = false; }
+}
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -93,7 +112,7 @@ function dayXP(k){
   if (t.p >= S.settings.protein) x += 30;
   if (d.w >= S.settings.water) x += 20;
   if (d.st >= S.settings.steps) x += 20;
-  if (d.kr) x += 10;
+  if (allSupps(d)) x += 10;
   return x;
 }
 function streakInfo(){
@@ -124,7 +143,7 @@ function dayPenalty(k){
   if (!t.n) out.push(["Nichts eingetragen", 30]);
   else if (t.kcal > g + 100) out.push(["Kalorien über dem Ziel", 20]);
   if (d.w < S.settings.water) out.push(["Wasserziel verpasst", 10]);
-  if (!d.kr) out.push(["Kreatin vergessen", 5]);
+  if (S.supps.length && !allSupps(d)) out.push([S.supps.length === 1 ? S.supps[0].name + " vergessen" : "Supplements vergessen", 5]);
   return out;
 }
 function penaltyKeys(){
@@ -156,7 +175,7 @@ const ACH = [
   ["🔥","Serie 7", () => streakInfo().best >= 7],
   ["☄️","Serie 30", () => streakInfo().best >= 30],
   ["👑","Serie 100", () => streakInfo().best >= 100],
-  ["💊","Kreatin 30 Tage", () => Object.values(S.days).filter(d => d.kr).length >= 30],
+  ["💊","Supplements 30 Tage", () => Object.values(S.days).filter(anySupp).length >= 30],
   ["🚶","10.000 Schritte", () => Object.values(S.days).some(d => d.st >= 10000)],
   ["⚖️","Erstes Wiegen", () => Object.keys(S.weights).length >= 1],
   ["📏","Bauch gemessen", () => Object.keys(S.waists).length >= 1],
@@ -215,7 +234,7 @@ function go(t){
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   window.scrollTo(0,0); render();
 }
-function render(){ ({ heute:vHeute, essen:vEssen, training:vTraining, koerper:vKoerper, level:vLevel, mehr:vMehr })[tab](); }
+function render(){ ({ heute:vHeute, essen:vEssen, training:vTraining, koerper:vKoerper, level:vLevel, mehr:vMehr, erinnerungen:vErinnerungen })[tab](); }
 function openSheet(html){ $("#sheetIn").innerHTML = `<button class="sheetX" id="sheetX" aria-label="Schließen">✕</button>` + html; $("#sheet").classList.remove("hidden"); $("#sheetX").onclick = closeSheet; $("#sheetIn").scrollTop = 0; }
 function closeSheet(){ fromFridge = false; stopScan(); $("#sheet").classList.add("hidden"); $("#sheetIn").innerHTML = ""; }
 $("#sheet").addEventListener("click", e => { if (e.target.id === "sheet") closeSheet(); });
@@ -308,8 +327,8 @@ function vHeute(){
       <div><div class="mut small">🚶 Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)")}</div>
       ${STEPS ? `<button class="btn sec" id="stSync">↻ Health</button>` : `<button class="btn sec" id="stEdit">Eintragen</button>`}
     </div>
-    <div class="card row between"><div><div class="mut small">💊 Kreatin (5 g)</div><div style="font-weight:800">${d.kr ? "Genommen ✓" : "Noch nicht genommen"}</div></div>
-      <button class="btn ${d.kr ? "sec" : ""}" id="krBtn">${d.kr ? "Rückgängig" : "Genommen"}</button></div>
+    ${S.supps.length ? `<div class="card"><div class="row between"><div class="mut small">💊 Supplements ${S.supps.filter(x => suppTaken(d, x.id)).length}/${S.supps.length}</div><a href="#" id="goRem" class="small">Bearbeiten</a></div>
+      <div class="suppRow">${S.supps.map(x => `<button class="btn ${suppTaken(d, x.id) ? "" : "sec"}" data-supp="${esc(x.id)}">${suppTaken(d, x.id) ? "✓" : suppEmoji(x.id)} ${esc(x.name)}${x.dose ? `<span class="small"> · ${esc(x.dose)}</span>` : ""}</button>`).join("")}</div></div>` : ""}
     ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
     <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📋 Tag an Claude</button></div>
@@ -326,7 +345,8 @@ function vHeute(){
   $("#w500").onclick = () => { addWater(500); commit(); };
   $("#wCustom").onclick = () => numberSheet("Wasser in ml", "", v => { if (v > 0 && v < 5000){ addWater(v); commit(); } });
   $("#wMinus").onclick = () => { undoWater(); commit(); };
-  $("#krBtn").onclick = () => { const dd = day(k); dd.kr = !dd.kr; commit(); };
+  document.querySelectorAll("[data-supp]").forEach(b => b.onclick = () => { toggleSupp(day(k), b.dataset.supp); commit(); });
+  const gr = $("#goRem"); if (gr) gr.onclick = e => { e.preventDefault(); go("erinnerungen"); };
   if (STEPS) $("#stSync").onclick = () => syncSteps(true);
   else $("#stEdit").onclick = () => numberSheet("Schritte heute", d.st || "", v => { day(k).st = r0(v); commit(); });
   const gb = $("#goBk"); if (gb) gb.onclick = e => { e.preventDefault(); go("mehr"); };
@@ -343,7 +363,7 @@ async function shareDay(k){
   const txt = `Peak30 – mein Tag ${parseKey(k).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})}
 Kalorien: ${fmt(t.kcal)} / ${fmt(g)} kcal${ea.total ? " (inkl. +" + ea.total + " Bewegung)" : ""}
 Eiweiß: ${r0(t.p)} / ${S.settings.protein} g
-Wasser: ${fmt(d.w)} / ${fmt(S.settings.water)} ml · Schritte: ${fmt(d.st)} · Kreatin: ${d.kr ? "ja" : "nein"}
+Wasser: ${fmt(d.w)} / ${fmt(S.settings.water)} ml · Schritte: ${fmt(d.st)} ${S.supps.length ? " · Supplements: " + S.supps.map(x => x.name + (suppTaken(d, x.id) ? " ✓" : " ✗")).join(", ") : ""}
 Snack: ${fmt(t.s)} / ${S.settings.snack} · Süßes: ${fmt(t.z)} / ${S.settings.sweet}
 Gegessen:
 ${lines.join("\n") || "- nichts eingetragen"}`;
@@ -827,7 +847,7 @@ function weekStats(mon){
     pGoal:logged.filter(k => totals(k).p >= S.settings.protein).length,
     wGoal:done.filter(k => peekDay(k).w >= S.settings.water).length,
     steps:stepDays.length ? stepDays.reduce((a, k) => a + peekDay(k).st, 0) / stepDays.length : 0,
-    kr:done.filter(k => peekDay(k).kr).length,
+    kr:done.filter(k => allSupps(peekDay(k))).length,
     train:S.workouts.filter(w => w.date >= mon && w.date <= sun).length,
     wNow, wPrev };
 }
@@ -865,7 +885,7 @@ function vVerlauf(){
       <div><b>${ws.pGoal}</b><span>Tage Eiweiß geschafft</span></div>
       <div><b style="color:var(--r3)">${ws.wGoal}</b><span>Tage Wasser geschafft</span></div>
       <div><b>${fmt(ws.steps)}</b><span>Ø Schritte</span></div>
-      <div><b>${ws.kr}</b><span>Tage Kreatin</span></div>
+      ${S.supps.length ? `<div><b>${ws.kr}</b><span>Tage Supplements</span></div>` : ""}
       <div><b style="color:${wDiff == null ? "var(--txt)" : wDiff <= 0 ? "var(--r2)" : "var(--bad)"}">${wDiff == null ? (ws.wNow ? f1(ws.wNow) + " kg" : "–") : (wDiff > 0 ? "+" : "") + f1(wDiff) + " kg"}</b><span>${wDiff == null ? "Gewicht Ø" : "Gewicht zur Vorwoche"}</span></div>
     </div>
     <button class="btn sec full" id="shareWeek">📋 Woche an Claude (für den Check-in)</button>`;
@@ -882,11 +902,11 @@ function vVerlauf(){
 async function shareWeek(mon){
   const ws = weekStats(mon), sun = addDays(mon, 6), f1 = n => r1(n).toLocaleString("de-DE");
   const lines = ws.done.map(k => { const t = totals(k), d = peekDay(k);
-    return `- ${parseKey(k).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}: ${t.n ? fmt(t.kcal) + "/" + fmt(goalKcal(k)) + " kcal, " + r0(t.p) + " g Eiweiß" : "nichts eingetragen"}, Wasser ${fmt(d.w)} ml, ${fmt(d.st)} Schritte${S.weights[k] ? ", " + f1(S.weights[k]) + " kg" : ""}${d.kr ? ", Kreatin" : ""}`; });
+    return `- ${parseKey(k).toLocaleDateString("de-DE",{weekday:"short",day:"2-digit",month:"2-digit"})}: ${t.n ? fmt(t.kcal) + "/" + fmt(goalKcal(k)) + " kcal, " + r0(t.p) + " g Eiweiß" : "nichts eingetragen"}, Wasser ${fmt(d.w)} ml, ${fmt(d.st)} Schritte${S.weights[k] ? ", " + f1(S.weights[k]) + " kg" : ""}${anySupp(d) ? ", Supplements" : ""}`; });
   const txt = `Peak30 – Wochen-Check-in KW ${weekKey(mon).split("-W")[1]} (${parseKey(mon).toLocaleDateString("de-DE")}–${parseKey(sun).toLocaleDateString("de-DE")})
 Ziel: ${fmt(S.settings.kcal)} kcal (So ${fmt(S.settings.kcalSun)}), ${S.settings.protein} g Eiweiß
 Eingetragen: ${ws.logged}/${ws.done.length} Tage · Ø ${fmt(ws.kcal)} kcal · Ø ${r0(ws.p)} g Eiweiß
-Im Kalorienziel: ${ws.inGoal} Tage · Eiweiß geschafft: ${ws.pGoal} · Wasser: ${ws.wGoal} · Kreatin: ${ws.kr}
+Im Kalorienziel: ${ws.inGoal} Tage · Eiweiß geschafft: ${ws.pGoal} · Wasser: ${ws.wGoal} ${S.supps.length ? " · Supplements komplett: " + ws.kr : ""}
 Ø Schritte: ${fmt(ws.steps)} · Trainings: ${ws.train}
 Gewicht Ø: ${ws.wNow ? f1(ws.wNow) + " kg" : "–"}${ws.wPrev ? " (Vorwoche " + f1(ws.wPrev) + " kg)" : ""}${Object.keys(S.waists).length ? " · Bauch: " + S.waists[Object.keys(S.waists).sort().pop()] + " cm" : ""}
 Tage:
@@ -967,11 +987,13 @@ function vLevel(){
   const xp = totalXP(), L = levelOf(xp), a = lvlNeed(L), b = lvlNeed(L+1), s = streakInfo(), got = achGot();
   const next = P30_TITLES.find(t => t[0] > L);
   let cd = "";
-  if (S.settings.birthday){
-    const bd = new Date(S.settings.birthday); const t30 = new Date(bd.getFullYear()+30, bd.getMonth(), bd.getDate());
-    const days = Math.ceil((t30 - new Date())/864e5);
-    cd = `<div class="card" style="text-align:center"><div class="mut small">⏳ Bis zum 30.</div><div class="big">${fmt(days)}</div><div class="mut small">Tage · ca. ${Math.round(days/7)} Wochen</div></div>`;
-  } else cd = `<div class="banner warn">Trag unter „Mehr“ deinen Geburtstag ein, dann läuft hier der Countdown bis zum 30.</div>`;
+  const st0 = S.settings, cdCard = (label, to) => { const days = Math.ceil((to - new Date())/864e5);
+    return `<div class="card" style="text-align:center"><div class="mut small">⏳ ${label}</div><div class="big">${fmt(days)}</div><div class="mut small">Tage · ca. ${Math.round(days/7)} Wochen</div></div>`; };
+  const bd = st0.birthday ? new Date(st0.birthday) : null, t30 = bd ? new Date(bd.getFullYear()+30, bd.getMonth(), bd.getDate()) : null;
+  const gd = st0.goalDate ? parseKey(st0.goalDate) : null;
+  if (gd && gd > new Date() && !(t30 && Math.abs(gd - t30) < 864e5*3)) cd = cdCard("Bis zu deinem Zieldatum (" + gd.toLocaleDateString("de-DE") + ")", gd);
+  else if (t30 && t30 > new Date()) cd = cdCard("Bis zum 30.", t30);
+  else if (!gd) cd = `<div class="banner warn">Setz dir unter „Mehr“ → „Profil & Ziele“ ein Zieldatum, dann läuft hier dein Countdown.</div>`;
   const tk = dayKey(), tx = dayXP(tk), t = totals(tk), d = peekDay(tk), g = goalKcal(tk);
   const quest = (ok, txt, x) => `<div class="entry"><span>${ok?"✅":"⬜"}</span><div class="nm">${txt}</div><div class="kc" style="color:var(--acc)">+${x}</div></div>`;
   $("#view").innerHTML = `
@@ -982,7 +1004,7 @@ function vLevel(){
     </div>
     <div class="grid2">
       <div class="card" style="text-align:center"><div class="mut small">🔥 Serie</div><div class="big">${s.len}</div><div class="mut small">Rekord ${s.best}</div></div>
-      <div class="card" style="text-align:center"><div class="mut small">⭐ Heute</div><div class="big">${tx}</div><div class="mut small">von 130 XP</div></div>
+      <div class="card" style="text-align:center"><div class="mut small">⭐ Heute</div><div class="big">${tx}</div><div class="mut small">von ${S.supps.length ? 130 : 120} XP</div></div>
     </div>
     <h3>Tagesquests</h3>
     <div class="card">
@@ -991,15 +1013,16 @@ function vLevel(){
       ${quest(t.p>=S.settings.protein, "Eiweiß " + S.settings.protein + " g", 30)}
       ${quest(d.w>=S.settings.water, "Wasser " + fmt(S.settings.water) + " ml", 20)}
       ${quest(d.st>=S.settings.steps, fmt(S.settings.steps) + " Schritte", 20)}
-      ${quest(!!d.kr, "Kreatin genommen", 10)}
+      ${S.supps.length ? quest(allSupps(d), "Supplements genommen", 10) : ""}
       <div class="mut small" style="margin-top:8px">Bonus: Training +50 · Wiegen +10 · Bauch +15 · Wochenfoto +20 · Erfolg +50</div>
     </div>
     <h3>Minus-XP (wird nachts abgerechnet)</h3>
     <div class="card">
+      ${S.stats.penaltyFrom > dayKey() ? `<div class="banner ok" style="margin-bottom:8px">🌱 Eingewöhnung: Minus-XP gibt es erst ab ${parseKey(S.stats.penaltyFrom).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})}</div>` : ""}
       <div class="entry"><span>📭</span><div class="nm">Nichts eingetragen</div><div class="kc" style="color:var(--bad)">−30</div></div>
       <div class="entry"><span>🍔</span><div class="nm">Über dem Kalorienziel (+100 kcal Puffer)</div><div class="kc" style="color:var(--bad)">−20</div></div>
       <div class="entry"><span>💧</span><div class="nm">Wasserziel verpasst</div><div class="kc" style="color:var(--bad)">−10</div></div>
-      <div class="entry"><span>💊</span><div class="nm">Kreatin vergessen</div><div class="kc" style="color:var(--bad)">−5</div></div>
+      ${S.supps.length ? `<div class="entry"><span>💊</span><div class="nm">Supplements vergessen</div><div class="kc" style="color:var(--bad)">−5</div></div>` : ""}
       <div class="entry"><span>🏋️</span><div class="nm">Pro fehlendem Training (Ziel 3/Woche${trainPaused() ? ", pausiert bis " + pauseDate() : ""})</div><div class="kc" style="color:var(--bad)">−15</div></div>
       <div class="mut small" style="margin-top:8px">Bisher insgesamt: −${fmt(totalPenalty())} XP. Dein Level kann dadurch auch sinken.</div>
     </div>
@@ -1134,7 +1157,7 @@ function wizStep(){
         <div><b>${fmt(G.snack)}</b><span>Snack-Budget</span></div>
       </div>
       <div class="mut small">Grundumsatz ${fmt(G.bmr)} kcal · Verbrauch im Alltag ca. ${fmt(G.tdee)} kcal → ${pace}.</div>
-      ${(() => { const sp = sleepPlan(P); return `<div class="mut small" style="margin-top:6px">🌙 Küche zu ${sp.close} · ⚖️ Wiegen ${sp.weigh} · 💊 Kreatin ${sp.creatine} · 💧 Wasser ${sp.water.split(",").join(", ")}</div>`; })()}
+      ${(() => { const sp = sleepPlan(P); return `<div class="mut small" style="margin-top:6px">🌙 Küche zu ${sp.close} · ⚖️ Wiegen ${sp.weigh} · ${S.supps.length ? "💊 Supplements " + sp.creatine + " · " : ""}💧 Wasser ${sp.water.split(",").join(", ")}</div>`; })()}
       ${G.note ? `<div class="banner warn" style="margin-top:10px">${esc(G.note)}</div>` : ""}
       ${G.realistic ? `<div class="banner warn" style="margin-top:10px">Bis ${parseKey(P.goalDate).toLocaleDateString("de-DE")} wäre das zu schnell für gesundes ${G.mode === "aufbauen" ? "Aufbauen" : "Abnehmen"}. Realistisch: ca. <b>${parseKey(G.realistic).toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</b>.</div>` : ""}
       ${G.floorHit ? `<div class="banner warn" style="margin-top:10px">Peak30 geht nicht unter ${P.sex === "w" ? "1.200" : "1.500"} kcal. Weniger zu essen wird ohne ärztliche Begleitung nicht empfohlen.</div>` : ""}
@@ -1159,6 +1182,7 @@ function wizStep(){
     if (!S.weights[calKey()]) S.weights[calKey()] = P.weight;
     const sp = sleepPlan(P);
     so.close = sp.close; Object.assign(S.rem, { weigh:sp.weigh, creatine:sp.creatine, water:sp.water });
+    S.supps.forEach(x => { if (!x.time) x.time = sp.creatine; });
     S.profile = P; closeSheet(); toast("🎯 Deine Ziele sind eingestellt"); commit();
     if (typeof scheduleReminders === "function") scheduleReminders(false);
   };
@@ -1201,16 +1225,7 @@ ${NATIVE ? "" : `    <div class="card">
         3. „URL öffnen“: <code style="word-break:break-all">${esc(base)}?steps=</code> + Ergebnis<br>
         Den Kurzbefehl auf den Homescreen legen oder als Automation abends laufen lassen.</div>
     </div>`}
-    ${NATIVE ? `<div class="card">
-      <div class="row between"><div style="font-weight:800">🔔 Erinnerungen</div>
-        <button class="btn ${S.rem.on?"":"sec"}" id="remOn">${S.rem.on?"An":"Aus"}</button></div>
-      <label>💧 Wasser um (Uhrzeiten, mit Komma)</label><input id="r_water" value="${esc(S.rem.water)}" placeholder="11:00,14:00,17:00,20:00">
-      <label>💊 Kreatin um (leer = aus)</label><input id="r_kr" type="time" value="${esc(S.rem.creatine)}">
-      <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(S.rem.weigh)}">
-      <div class="seg"><button id="r_close" class="${S.rem.closeWarn?"on":""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${S.rem.sundayWaist?"on":""}">📏 Bauch (So)</button></div>
-      <button class="btn full" id="remSave" style="margin-top:8px">Erinnerungen speichern</button>
-      <div class="mut small" style="margin-top:8px">Mitteilung lange drücken: „+1 Glas“ trägt das Wasser ein, „Genommen“ hakt das Kreatin ab, ohne die App zu öffnen.</div>
-    </div>` : `<div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen in der Web-Version über die Erinnerungen-App deines iPhones. In der iPhone-App kommen sie direkt aus Peak30.</div>`}
+    <button class="btn sec full" id="remBtn" style="padding:15px;margin-bottom:12px">🔔 Erinnerungen & Supplements</button>
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
   $("#profBtn").onclick = () => profileWizard(false);
@@ -1223,16 +1238,7 @@ ${NATIVE ? "" : `    <div class="card">
     }
     toast("Gespeichert"); commit();
   };
-  if (NATIVE){
-    $("#remOn").onclick = async () => { S.rem.on = !S.rem.on; save(); await scheduleReminders(true); render(); };
-    $("#r_close").onclick = e => e.target.classList.toggle("on");
-    $("#r_waist").onclick = e => e.target.classList.toggle("on");
-    $("#remSave").onclick = async () => {
-      S.rem.water = $("#r_water").value; S.rem.weigh = $("#r_weigh").value; S.rem.creatine = $("#r_kr").value;
-      S.rem.closeWarn = $("#r_close").classList.contains("on"); S.rem.sundayWaist = $("#r_waist").classList.contains("on");
-      S.rem.on = true; save(); await scheduleReminders(true); render();
-    };
-  }
+  $("#remBtn").onclick = () => go("erinnerungen");
   $("#bkOut").onclick = backupOut;
   $("#bkIn").onclick = () => $("#bkFile").click();
   $("#bkFile").onchange = e => {
@@ -1244,6 +1250,57 @@ ${NATIVE ? "" : `    <div class="card">
     }).catch(() => toast("Das ist keine gültige Peak30-Datei"));
   };
   $("#reset").onclick = () => { if (confirm("Wirklich ALLE Daten löschen?") && confirm("Sicher? Das kann man nicht rückgängig machen.")){ localStorage.removeItem(KEY); location.reload(); } };
+}
+function vErinnerungen(){
+  const R = S.rem, has = id => S.supps.some(x => x.id === id);
+  const presets = SUPP_PRESETS.filter(p => !has(p.id));
+  const custom = S.supps.filter(x => !SUPP_PRESETS.some(p => p.id === x.id));
+  $("#view").innerHTML = `
+    <div class="row between"><h2>Erinnerungen</h2><button class="btn sec" id="remBack">← Mehr</button></div>
+    ${NATIVE ? `<div class="card row between"><div><div style="font-weight:800">🔔 Mitteilungen</div><div class="mut small">${R.on ? "Peak30 erinnert dich zu den Zeiten unten" : "Aus: keine Erinnerungen"}</div></div>
+      <button class="btn ${R.on ? "" : "sec"}" id="remOn">${R.on ? "An" : "Aus"}</button></div>`
+      : `<div class="card mut small">🔔 In der Web-Version kommen keine Mitteilungen. Nutze dafür die Erinnerungen-App deines Handys. In der App kommen sie direkt aus Peak30.</div>`}
+    <div class="card">
+      <div style="font-weight:800;margin-bottom:4px">💧 Wasser</div>
+      <label>Uhrzeiten, mit Komma getrennt (leer = aus)</label><input id="r_water" value="${esc(R.water)}" placeholder="10:00,13:00,16:00,19:00">
+      <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(R.weigh)}">
+      <div class="seg" style="margin-top:12px"><button id="r_close" class="${R.closeWarn ? "on" : ""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${R.sundayWaist ? "on" : ""}">📏 Bauch + Foto (So)</button></div>
+    </div>
+    <h3>💊 Supplements</h3>
+    <div class="mut small" style="margin:-4px 2px 8px">Ankreuzen, was du nimmst. Es erscheint dann auf „Heute“ zum Abhaken (+10 XP, wenn alles genommen).</div>
+    <div class="card">
+      ${S.supps.length ? S.supps.map(x => `<div class="suppEdit">
+        <div class="row between"><div style="font-weight:700">${suppEmoji(x.id)} ${esc(x.name)}</div><button class="del" data-srm="${esc(x.id)}" title="Entfernen">✕</button></div>
+        <div class="grid2"><div><label>Menge</label><input data-sdose="${esc(x.id)}" value="${esc(x.dose || "")}" placeholder="z. B. 5 g"></div>
+        <div><label>Erinnern um</label><input data-stime="${esc(x.id)}" type="time" value="${esc(x.time || "")}"></div></div></div>`).join("")
+        : `<div class="empty">Noch keine Supplements. Tipp unten antippen zum Hinzufügen.</div>`}
+    </div>
+    <div class="chips" style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 10px">
+      ${presets.map(p => `<button class="chip" data-sadd="${p.id}">+ ${p.e} ${esc(p.name)}</button>`).join("")}
+      <button class="chip" id="sCustom">+ Eigenes</button>
+    </div>
+    <button class="btn full" id="remSave" style="margin-top:6px;padding:15px">Speichern</button>
+    ${NATIVE ? `<div class="mut small" style="margin-top:10px">Tipp: Mitteilung lange drücken. „+1 Glas“ trägt Wasser ein, „Genommen“ hakt das Supplement ab, ohne die App zu öffnen.</div>` : ""}`;
+  const readForm = () => {
+    R.water = $("#r_water").value; R.weigh = $("#r_weigh").value;
+    R.closeWarn = $("#r_close").classList.contains("on"); R.sundayWaist = $("#r_waist").classList.contains("on");
+    S.supps.forEach(x => { const d = document.querySelector(`[data-sdose="${x.id}"]`), t = document.querySelector(`[data-stime="${x.id}"]`);
+      if (d) x.dose = d.value.trim(); if (t) x.time = t.value; });
+    const kr = S.supps.find(x => x.id === "kreatin"); R.creatine = kr ? kr.time : "";
+  };
+  const reload = () => { const y = window.scrollY; save(); render(); window.scrollTo(0, y); };
+  $("#remBack").onclick = () => go("mehr");
+  $("#r_close").onclick = e => e.target.classList.toggle("on");
+  $("#r_waist").onclick = e => e.target.classList.toggle("on");
+  document.querySelectorAll("[data-sadd]").forEach(b => b.onclick = () => {
+    readForm(); const p = SUPP_PRESETS.find(x => x.id === b.dataset.sadd);
+    S.supps.push({ id:p.id, name:p.name, dose:p.dose, time:(S.supps[0] && S.supps[0].time) || "" }); reload();
+  });
+  document.querySelectorAll("[data-srm]").forEach(b => b.onclick = () => { readForm(); S.supps = S.supps.filter(x => x.id !== b.dataset.srm); reload(); });
+  $("#sCustom").onclick = () => { readForm(); const n = (prompt("Name des Supplements (z. B. Kollagen)") || "").trim(); if (!n) return;
+    S.supps.push({ id:"c" + Date.now().toString(36), name:n.slice(0, 30), dose:"", time:"" }); reload(); };
+  if (NATIVE) $("#remOn").onclick = async () => { readForm(); R.on = !R.on; save(); await scheduleReminders(true); render(); };
+  $("#remSave").onclick = async () => { readForm(); if (NATIVE) R.on = true; save(); if (NATIVE) await scheduleReminders(true); else toast("Gespeichert"); commit(); };
 }
 async function backupOut(){
   S.stats.lastBackup = new Date().toISOString(); save();
@@ -1274,7 +1331,8 @@ async function scheduleReminders(loud){
     const gs = S.settings.glass || 320;
     await LN.registerActionTypes({ types:[
       { id:"WATER", actions:[{ id:"wglass", title:"+1 Glas (" + gs + " ml)" }, { id:"w500", title:"+500 ml" }] },
-      { id:"CREATINE", actions:[{ id:"krdone", title:"Genommen ✓" }] } ] });
+      { id:"CREATINE", actions:[{ id:"krdone", title:"Genommen ✓" }] },
+      { id:"SUPP", actions:[{ id:"spdone", title:"Genommen ✓" }] } ] });
     const list = []; let id = 100;
     for (const t of parseTimes(S.rem.water)) list.push({ id:id++, title:"💧 Zeit für Wasser", body:"Ein Glas jetzt. Lange drücken → „+1 Glas“, dann ist es eingetragen.",
       actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ on:{ hour:t.h, minute:t.m }, allowWhileIdle:true } });
@@ -1282,8 +1340,12 @@ async function scheduleReminders(loud){
       const c = hmToMin(S.settings.close) - 15, h = Math.floor(((c%1440)+1440)%1440/60), m = ((c%60)+60)%60;
       list.push({ id:200, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ on:{ hour:h, minute:m }, allowWhileIdle:true } });
     }
-    const kr = parseTimes(S.rem.creatine)[0];
-    if (kr) list.push({ id:203, title:"💊 Kreatin", body:"5 g mit einem Glas Wasser. +10 XP", actionTypeId:"CREATINE", extra:{ type:"creatine" }, schedule:{ on:{ hour:kr.h, minute:kr.m }, allowWhileIdle:true } });
+    // Supplements: eine Mitteilung pro Uhrzeit (mehrere zur selben Zeit werden zusammengefasst)
+    const byTime = {};
+    S.supps.forEach(x => { const t = parseTimes(x.time)[0]; if (t) (byTime[x.time] = byTime[x.time] || { t, xs:[] }).xs.push(x); });
+    Object.values(byTime).slice(0, 10).forEach((g, i) => list.push({ id:230 + i,
+      title:"💊 " + g.xs.map(x => x.name).join(" + "), body:g.xs.map(x => x.name + (x.dose ? " " + x.dose : "")).join(", ") + ". Lange drücken → „Genommen“.",
+      actionTypeId:"SUPP", extra:{ type:"supp", ids:g.xs.map(x => x.id) }, schedule:{ on:{ hour:g.t.h, minute:g.t.m }, allowWhileIdle:true } }));
     const w = parseTimes(S.rem.weigh)[0];
     if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
     (S.settings.kcalPlan || []).forEach((p, i) => { const d = parseKey(p.from); d.setHours(9, 0, 0, 0);
@@ -1298,7 +1360,8 @@ if (LN){
     const ex = (a.notification && a.notification.extra) || {};
     if (ex.type === "water" && (a.actionId === "w500" || a.actionId === "wglass")){
       addWater(a.actionId === "w500" ? 500 : (S.settings.glass || 320)); commit();
-    } else if (ex.type === "creatine" && a.actionId === "krdone"){ day(dayKey()).kr = true; commit(); } else if (ex.type === "weigh" || ex.type === "waist") go("koerper");
+    } else if (ex.type === "creatine" && a.actionId === "krdone"){ toggleSupp(day(dayKey()), "kreatin", true); commit(); }
+    else if (ex.type === "supp" && a.actionId === "spdone"){ const dd = day(dayKey()); (ex.ids || []).forEach(id => toggleSupp(dd, id, true)); commit(); } else if (ex.type === "weigh" || ex.type === "waist") go("koerper");
   });
 }
 
@@ -1378,7 +1441,7 @@ function upHint(id){
 }
 function trainCard(){
   if (trainPaused()) return `<div class="card row between"><div><div class="mut small">🏋️ Training pausiert bis ${pauseDate()}</div><div style="font-weight:700">Fokus jetzt: Essen 🍽️</div></div></div>`;
-  if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small">🏋️ Training</div><div style="font-weight:700">💉 Spritzentag: heute nur locker gehen</div></div></div>`;
+  if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small">🏋️ Training</div><div style="font-weight:700">🛌 Ruhetag: heute nur locker gehen</div></div></div>`;
   const done = trainToday().length, wc = weekCount(), p = PLANS[nextPlan()];
   return `<div class="card row between"><div><div class="mut small">🏋️ Training · Woche ${wc}/3</div>
     <div style="font-weight:700">${done ? "Heute erledigt ✓" : (S.sess ? "Läuft gerade …" : "Nächstes: " + p.n)}</div></div>
@@ -1401,7 +1464,7 @@ function showRest(){
   tick(); clearInterval(restTimer); restTimer = setInterval(tick, 500);
 }
 function startSession(type){
-  if (S.inj[dayKey()] && !confirm("Heute ist Spritzentag. Wirklich trainieren? Empfohlen ist nur lockeres Gehen.")) return;
+  if (S.inj[dayKey()] && !confirm("Heute ist Ruhetag. Wirklich trainieren? Empfohlen ist nur lockeres Gehen.")) return;
   const pl = PLANS[type], data = {};
   for (const id of pl.ex){ const e = EX[id], l = lastSets(id) || [];
     const sets = pl.mini ? 3 : e.s;
@@ -1437,9 +1500,9 @@ function vTraining(){
   $("#view").innerHTML = `
     <h2>Training</h2>
     ${S.settings.neckSafe ? (dayKey() >= (S.settings.neckUntil || "9999")
-      ? `<div class="banner ok">🩺 Dein Orthopäden-Termin war am ${parseKey(S.settings.neckUntil).toLocaleDateString("de-DE")}. Grünes Licht? Dann schalte den Schonmodus unten aus.</div>`
-      : `<div class="banner warn">🦴 Nacken-Schonmodus bis zum Orthopäden-Termin${S.settings.neckUntil ? " am " + parseKey(S.settings.neckUntil).toLocaleDateString("de-DE") : ""}: nur Beine, keine Hanteln, keine Planks. Werden die Schmerzen schlimmer oder strahlen in den Arm aus, nicht bis dahin warten.</div>`) : ""}
-    ${inj ? `<div class="banner bad">💉 Heute Spritzentag: kein Krafttraining, nur locker gehen.</div>` : ""}
+      ? `<div class="banner ok">🩺 Dein Arzttermin war am ${parseKey(S.settings.neckUntil).toLocaleDateString("de-DE")}. Grünes Licht? Dann schalte den Schonmodus unten aus.</div>`
+      : `<div class="banner warn">🦴 Schonmodus (Nacken/Rücken)${S.settings.neckUntil ? " bis zum Arzttermin am " + parseKey(S.settings.neckUntil).toLocaleDateString("de-DE") : ""}: nur Beine, keine Hanteln, keine Planks. Werden die Schmerzen schlimmer oder strahlen in den Arm aus, nicht bis dahin warten.</div>`) : ""}
+    ${inj ? `<div class="banner bad">🛌 Heute Ruhetag: kein Krafttraining, nur locker gehen.</div>` : ""}
     <div class="card"><div class="row between"><div><div class="mut small">Diese Woche</div><div class="big" style="font-size:34px">${wc}<span class="mut" style="font-size:18px"> / 3</span></div></div>
       <div style="text-align:right" class="mut small">Ziel: 3 Trainings pro Woche<br>fehlendes Training: −15 XP</div></div>${bar(wc, 3, "var(--r2)")}</div>
     <div class="card">
@@ -1454,8 +1517,8 @@ function vTraining(){
         : `<button class="btn sec stack" data-start="${np === "A" ? "B" : "A"}">🔁 ${np === "A" ? "Lieber B" : "Lieber A"}<br><span class="small mut">anderen Plan nehmen</span></button>`}
     </div>
     <div class="card" style="margin-top:12px">
-      <div class="row between"><div>🦴 Nacken-Schonmodus</div><button class="btn ${S.settings.neckSafe ? "" : "sec"}" id="neckT">${S.settings.neckSafe ? "An" : "Aus"}</button></div>
-      <div class="row between" style="margin-top:10px"><div>💉 Heute Spritze bekommen</div><button class="btn ${inj ? "" : "sec"}" id="injT">${inj ? "Ja" : "Nein"}</button></div>
+      <div class="row between"><div>🦴 Schonmodus (Nacken/Rücken)<div class="mut small">Nur Beine und Gehen</div></div><button class="btn ${S.settings.neckSafe ? "" : "sec"}" id="neckT">${S.settings.neckSafe ? "An" : "Aus"}</button></div>
+      <div class="row between" style="margin-top:10px"><div>🛌 Heute Ruhetag<div class="mut small">z. B. Spritze, krank, Muskelkater</div></div><button class="btn ${inj ? "" : "sec"}" id="injT">${inj ? "Ja" : "Nein"}</button></div>
       <div class="row between" style="margin-top:10px"><div>⏱ Satzpause</div><div class="seg" id="restSeg" style="margin:0">${[60,75,90,120].map(v => `<button data-r="${v}" class="${(S.settings.rest||75)===v?"on":""}">${v}s</button>`).join("")}</div></div>
     </div>
     <h3>Letzte Trainings</h3>
@@ -1691,9 +1754,8 @@ function vShop(){
     S.stats.closedDays = (S.stats.closedDays||0) + 1;
   S.stats.closedChecked = y; save();
 })();
-if (!S.stats.penaltyFrom){ S.stats.penaltyFrom = dayKey(); save(); }
-// Phase 0 (Dezember): 2.100 kcal, ab 1. Januar automatisch 1.900
-if (!S.stats.phase0Set){ S.stats.phase0Set = true; if (S.settings.kcal === 1900 && dayKey() < "2027-01-01"){ S.settings.kcal = 2100; S.settings.kcalPlan = [{ from:"2027-01-01", kcal:1900 }]; } save(); }
+if (!S.stats.penaltyFrom){ S.stats.penaltyFrom = addDays(dayKey(), 7); save(); }
+if (!S.stats.phase0Set){ S.stats.phase0Set = true; save(); }
 (function applyKcalPlan(){
   const plan = S.settings.kcalPlan || [], today = dayKey(); let msg = "";
   S.settings.kcalPlan = plan.filter(p => { if (p.from <= today){ S.settings.kcal = p.kcal; msg = "🎯 Neue Phase: ab heute " + fmt(p.kcal) + " kcal (Mo–Sa)"; return false; } return true; });
