@@ -1009,6 +1009,135 @@ function vLevel(){
     <div class="ach">${ACH.map(x => `<div class="${got.includes(x)?"got":""}"><b>${x[0]}</b>${x[1]}</div>`).join("")}</div>`;
 }
 
+// ---------- Profil & automatische Ziele ----------
+const BODY_NOW = [
+  ["schlank","🧍","Schlank",[12,20]], ["normal","🙂","Normal",[18,26]], ["skinnyfat","🫤","Dünne Arme, Bauch",[22,30]],
+  ["bauch","🍔","Etwas mehr drauf",[26,34]], ["viel","🛋️","Deutlich übergewichtig",[32,40]], ["sport","💪","Sportlich",[14,22]]
+];
+const BODY_WISH = [
+  ["definiert","🔪","Schlank & definiert",[12,20],0], ["athletisch","🏃","Athletisch",[14,22],1.5],
+  ["muskulos","🏋️","Muskulös",[15,23],4], ["fitter","❤️","Einfach fitter & gesünder",[18,26],0]
+];
+const ACT = [["sit","🪑","Sitzend","Büro, Homeoffice, Zocken",1.2,5000],["light","🚶","Leicht aktiv","viel auf den Beinen, Einkaufen, Kinder",1.35,7000],
+  ["active","🔨","Aktiv","körperliche Arbeit, Schichtdienst",1.5,8000],["very","🏗️","Sehr aktiv","Bau, Lager, viel Sport",1.7,9000]];
+const r50 = n => Math.round(n/50)*50, r5 = n => Math.round(n/5)*5;
+function ageOf(bd){ if (!bd) return null; const b = new Date(bd), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a; }
+function suggestGoalWeight(P){
+  const sex = P.sex === "w" ? 1 : 0, now = BODY_NOW.find(b => b[0] === P.now), wish = BODY_WISH.find(b => b[0] === P.wish);
+  if (!now || !wish || !P.weight) return P.weight;
+  const lean = P.weight * (1 - now[3][sex]/100) + wish[4] * (P.sex === "w" ? 0.6 : 1);
+  return Math.round(lean / (1 - wish[3][sex]/100) * 2) / 2;
+}
+function calcGoals(P){
+  const age = ageOf(P.birthday) || 30, w = P.weight, h = P.height, female = P.sex === "w";
+  const bmr = 10*w + 6.25*h - 5*age + (female ? -161 : 5);
+  const act = ACT.find(a => a[0] === P.act) || ACT[0], tdee = bmr * act[4];
+  const floor = female ? 1200 : 1500;
+  const days = Math.max(14, (parseKey(P.goalDate) - parseKey(dayKey())) / 864e5), weeks = days / 7;
+  const diff = P.goalWeight - w;
+  let kcal, rate = 0, mode, realistic = null, note = "";
+  if (age < 18){ kcal = tdee; mode = "halten"; note = "Unter 18 berechnet Peak30 kein Kaloriendefizit. Sprich mit Eltern oder Ärztin/Arzt, wenn du abnehmen möchtest."; }
+  else if (diff < -0.5){
+    mode = "abnehmen"; const want = -diff / weeks, maxR = w * 0.0075;
+    rate = Math.min(want, maxR); kcal = tdee - rate * 7700 / 7;
+    if (kcal < floor){ kcal = floor; rate = Math.max(0, (tdee - floor) * 7 / 7700); }
+    if (want > rate + 0.01){ const wk = rate > 0 ? -diff / rate : 999; const d = parseKey(dayKey()); d.setDate(d.getDate() + Math.ceil(wk * 7)); realistic = keyOf(d); }
+  } else if (diff > 0.5){
+    mode = "aufbauen"; const want = diff / weeks, maxR = w * 0.0025;
+    rate = Math.min(want, maxR); kcal = tdee + Math.min(350, rate * 7700 / 7);
+    if (want > rate + 0.01){ const d = parseKey(dayKey()); d.setDate(d.getDate() + Math.ceil(diff / rate * 7)); realistic = keyOf(d); }
+  } else { mode = "formen"; kcal = tdee - 150; }
+  kcal = Math.max(floor, r50(kcal));
+  let mon = kcal, sun = kcal;
+  if (P.sunday && mode !== "aufbauen" && age >= 18){ sun = r50(kcal + 400); mon = Math.max(floor, r50(kcal - 400/6)); }
+  const protein = Math.min(220, r5(Math.max(1.6 * w, (mode === "aufbauen" ? 1.8 : 2.0) * P.goalWeight)));
+  const water = Math.min(3500, Math.max(1800, Math.round(w * 33 / 100) * 100));
+  return { bmr:Math.round(bmr), tdee:Math.round(tdee), kcal:mon, kcalSun:sun, protein, water, steps:act[5],
+    snack:r50(mon * 0.15), sweet:Math.round(mon * 0.07 / 25) * 25, rate, mode, realistic, note, floorHit: kcal === floor && mode === "abnehmen" };
+}
+let wiz = null;
+function profileWizard(first){
+  const P0 = S.profile || {};
+  const def = new Date(); def.setMonth(def.getMonth() + 6);
+  wiz = { step:0, first, P:Object.assign({ sex:"m", birthday:S.settings.birthday || "", height:"", weight:latestAvg() ? r1(latestAvg()) : "", act:"sit", now:"", wish:"", goalWeight:"", goalDate:keyOf(def), sunday:true }, P0) };
+  wizStep();
+}
+function wizStep(){
+  const P = wiz.P, st = wiz.step, total = 6;
+  const tiles = (arr, key, sub) => `<div class="tiles">${arr.map(a => `<button class="tile ${P[key]===a[0]?"on":""}" data-t="${a[0]}"><span>${a[1]}</span><b>${a[2]}</b>${sub ? `<small>${a[3]}</small>` : ""}</button>`).join("")}</div>`;
+  const head = `<div class="mut small">Schritt ${st+1} von ${total}</div><div class="bar" style="margin:6px 0 14px"><div style="width:${(st+1)/total*100}%;background:var(--r2)"></div></div>`;
+  let html = "";
+  if (st === 0) html = `<h2>${wiz.first ? "Willkommen bei Peak30 👋" : "Profil & Ziele"}</h2>
+    <div class="mut">Ein paar Fragen, dann berechnet die App deine Kalorien, dein Eiweiß, Wasser und Schritte automatisch.</div>
+    <label>Geschlecht (für die Berechnung)</label><div class="seg" id="sexSeg"><button data-v="m" class="${P.sex==="m"?"on":""}">Männlich</button><button data-v="w" class="${P.sex==="w"?"on":""}">Weiblich</button></div>
+    <label>Geburtstag</label><input id="wBd" type="date" value="${esc(P.birthday)}">`;
+  if (st === 1) html = `<h2>Größe & Gewicht</h2>
+    <div class="grid2"><div><label>Größe (cm)</label><input id="wH" type="number" inputmode="numeric" value="${esc(P.height)}" placeholder="180"></div>
+    <div><label>Gewicht (kg)</label><input id="wW" type="number" inputmode="decimal" value="${esc(P.weight)}" placeholder="80"></div></div>
+    <div class="mut small" style="margin-top:8px">Am besten morgens nüchtern gewogen.</div>`;
+  if (st === 2) html = `<h2>Wie sieht dein Alltag aus?</h2><div class="mut small">Ohne Sport, der wird extra über Schritte und Training angerechnet.</div>${tiles(ACT, "act", true)}`;
+  if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now")}`;
+  if (st === 4) html = `<h2>Wo willst du hin?</h2>${tiles(BODY_WISH, "wish")}`;
+  if (st === 5){
+    if (!P.goalWeight) P.goalWeight = suggestGoalWeight(P);
+    html = `<h2>Ziel</h2>
+      <div class="grid2"><div><label>Zielgewicht (kg)</label><input id="wGW" type="number" inputmode="decimal" value="${esc(P.goalWeight)}"></div>
+      <div><label>Bis wann?</label><input id="wGD" type="date" value="${esc(P.goalDate)}"></div></div>
+      <div class="mut small" style="margin-top:6px">Vorschlag aus deinem Körperbau: ${suggestGoalWeight(P)} kg. Das ist eine Schätzung, du kannst es ändern.</div>
+      <div class="row between" style="margin-top:14px"><div><div>🍕 Lockerer Sonntag</div><div class="mut small">Sonntags +400 kcal, dafür Mo–Sa etwas weniger</div></div>
+        <button class="btn ${P.sunday?"":"sec"}" id="wSun" type="button">${P.sunday?"An":"Aus"}</button></div>
+      <div id="wRes"></div>`;
+  }
+  openSheet(head + html + `<div class="row" style="margin-top:16px">${st > 0 ? `<button class="btn sec" id="wBack" style="flex:1">Zurück</button>` : (wiz.first ? `<button class="btn sec" id="wSkip" style="flex:1">Später</button>` : "")}
+    <button class="btn" id="wNext" style="flex:2">${st === total - 1 ? "Ziele übernehmen" : "Weiter"}</button></div>`);
+  document.querySelectorAll("#sexSeg button").forEach(b => b.onclick = () => { P.sex = b.dataset.v; wizStep(); });
+  document.querySelectorAll(".tile").forEach(b => b.onclick = () => { const key = st === 2 ? "act" : st === 3 ? "now" : "wish"; P[key] = b.dataset.t; if (st >= 3) P.goalWeight = ""; wizStep(); });
+  const num = id => parseFloat(String(($(id)||{}).value||"").replace(",", "."));
+  const readInputs = () => {
+    if (st === 0) P.birthday = $("#wBd").value;
+    if (st === 1){ P.height = num("#wH"); P.weight = num("#wW"); P.goalWeight = ""; }
+    if (st === 5){ P.goalWeight = num("#wGW"); P.goalDate = $("#wGD").value; }
+  };
+  const showRes = () => {
+    readInputs(); const box = $("#wRes"); if (!box) return;
+    if (!(P.goalWeight > 30) || !P.goalDate){ box.innerHTML = ""; return; }
+    const G = calcGoals(P), age = ageOf(P.birthday);
+    const pace = G.mode === "abnehmen" ? `ca. ${r1(G.rate).toLocaleString("de-DE")} kg pro Woche abnehmen` : G.mode === "aufbauen" ? `ca. ${r1(G.rate).toLocaleString("de-DE")} kg pro Woche zunehmen (Muskelaufbau)` : "Gewicht halten, Körper formen";
+    box.innerHTML = `<h3>Deine Ziele</h3>
+      <div class="card wstats" style="margin-bottom:8px">
+        <div><b>${fmt(G.kcal)}</b><span>kcal ${P.sunday && G.kcalSun !== G.kcal ? "Mo–Sa" : "pro Tag"}</span></div>
+        <div><b style="color:var(--r2)">${G.protein} g</b><span>Eiweiß</span></div>
+        <div><b style="color:var(--r3)">${fmt(G.water)}</b><span>ml Wasser</span></div>
+        <div><b>${fmt(G.steps)}</b><span>Schritte</span></div>
+        ${G.kcalSun !== G.kcal ? `<div><b>${fmt(G.kcalSun)}</b><span>kcal Sonntag</span></div>` : ""}
+        <div><b>${fmt(G.snack)}</b><span>Snack-Budget</span></div>
+      </div>
+      <div class="mut small">Grundumsatz ${fmt(G.bmr)} kcal · Verbrauch im Alltag ca. ${fmt(G.tdee)} kcal → ${pace}.</div>
+      ${G.note ? `<div class="banner warn" style="margin-top:10px">${esc(G.note)}</div>` : ""}
+      ${G.realistic ? `<div class="banner warn" style="margin-top:10px">Bis ${parseKey(P.goalDate).toLocaleDateString("de-DE")} wäre das zu schnell für gesundes ${G.mode === "aufbauen" ? "Aufbauen" : "Abnehmen"}. Realistisch: ca. <b>${parseKey(G.realistic).toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</b>.</div>` : ""}
+      ${G.floorHit ? `<div class="banner warn" style="margin-top:10px">Peak30 geht nicht unter ${P.sex === "w" ? "1.200" : "1.500"} kcal. Weniger zu essen wird ohne ärztliche Begleitung nicht empfohlen.</div>` : ""}
+      <div class="mut small" style="margin-top:8px">Richtwerte, kein medizinischer Rat. Bei Vorerkrankungen oder in der Schwangerschaft bitte ärztlich abklären.</div>`;
+  };
+  if (st === 5){ ["#wGW", "#wGD"].forEach(id => $(id).oninput = showRes); $("#wSun").onclick = () => { readInputs(); P.sunday = !P.sunday; wizStep(); }; showRes(); }
+  const bk = $("#wBack"); if (bk) bk.onclick = () => { readInputs(); wiz.step--; wizStep(); };
+  const sk = $("#wSkip"); if (sk) sk.onclick = () => { S.profileSkipped = true; save(); closeSheet(); };
+  $("#wNext").onclick = () => {
+    readInputs();
+    if (st === 0 && !P.birthday) return toast("Bitte Geburtstag eintragen");
+    if (st === 1 && !(P.height > 100 && P.height < 250 && P.weight > 30 && P.weight < 300)) return toast("Bitte Größe und Gewicht prüfen");
+    if (st === 3 && !P.now) return toast("Bitte eins auswählen");
+    if (st === 4 && !P.wish) return toast("Bitte eins auswählen");
+    if (st < total - 1){ wiz.step++; wizStep(); return; }
+    if (!(P.goalWeight > 30) || !P.goalDate) return toast("Bitte Zielgewicht und Datum eintragen");
+    const G = calcGoals(P), so = S.settings;
+    Object.assign(so, { kcal:G.kcal, kcalSun:G.kcalSun, protein:G.protein, water:G.water, steps:G.steps, snack:G.snack, sweet:G.sweet,
+      startWeight:P.weight, goalWeight:P.goalWeight, birthday:P.birthday, goalDate:P.goalDate });
+    so.kcalPlan = [];
+    if (!S.weights[calKey()]) S.weights[calKey()] = P.weight;
+    S.profile = P; closeSheet(); toast("🎯 Deine Ziele sind eingestellt"); commit();
+  };
+}
+
 // ---------- Mehr ----------
 function vMehr(){
   const st = S.settings;
@@ -1016,6 +1145,7 @@ function vMehr(){
   const base = location.href.split("?")[0].split("#")[0];
   $("#view").innerHTML = `
     <h2>Mehr</h2>
+    <button class="btn full" id="profBtn" style="padding:15px;margin-bottom:12px">👤 Profil & Ziele automatisch berechnen</button>
     <div class="card">
       <div style="font-weight:800;margin-bottom:4px">💾 Backup</div>
       <div class="mut small">Deine Daten liegen nur auf diesem Handy (Fotos sind nicht im Backup). Sichere sie jede Woche in „Dateien“/iCloud. Letztes Backup: ${S.stats.lastBackup ? new Date(S.stats.lastBackup).toLocaleDateString("de-DE") : "noch nie"}.</div>
@@ -1057,6 +1187,7 @@ ${NATIVE ? "" : `    <div class="card">
     </div>` : `<div class="card mut small">🔔 Trink- und Essens-Erinnerungen laufen in der Web-Version über die Erinnerungen-App deines iPhones. In der iPhone-App kommen sie direkt aus Peak30.</div>`}
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="mut small" style="text-align:center;margin:10px 0 20px">Peak30 v1 · Nährwerte: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
+  $("#profBtn").onclick = () => profileWizard(false);
   $("#earnT").onclick = () => { st.earn = st.earn === false; save(); render(); };
   $("#setSave").onclick = () => {
     for (const k of Object.keys(st)){
@@ -1543,6 +1674,7 @@ if (!S.stats.phase0Set){ S.stats.phase0Set = true; if (S.settings.kcal === 1900 
   if (msg){ save(); setTimeout(() => toast(msg, "lvlup"), 600); }
 })();
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
+if (!S.profile && !S.profileSkipped && !Object.keys(S.days).length && !Object.keys(S.weights).length) setTimeout(() => profileWizard(true), 300);
 render();
 setInterval(() => { if (tab === "heute" && $("#sheet").classList.contains("hidden")) render(); }, 60000);
 if (NATIVE){ syncSteps(false); if (!S.rem.init){ S.rem.init = true; S.rem.on = true; if (S.rem.water === "11:00,14:00,17:00,20:00") S.rem.water = D0.rem.water; save(); } scheduleReminders(S.rem.on); }
