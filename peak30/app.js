@@ -1490,14 +1490,7 @@ function vErinnerungen(){
       : `<div class="card mut small">🔔 In der Web-Version kommen keine Mitteilungen. Nutze dafür die Erinnerungen-App deines Handys. In der App kommen sie direkt aus Peak30.</div>`}
     <div class="card">
       <div class="lbl" style="font-weight:800;margin-bottom:4px">${ic("water", 26)} Wasser</div>
-      <div class="seg" id="r_wmode" style="margin-top:6px"><button data-wm="smart" class="${R.waterMode !== "fixed" ? "on" : ""}">🧠 Smart</button><button data-wm="fixed" class="${R.waterMode === "fixed" ? "on" : ""}">⏰ Feste Zeiten</button></div>
-      <div id="r_wsmart" style="${R.waterMode === "fixed" ? "display:none" : ""}">
-        <div class="mut small" style="margin-top:6px">Meldet sich nur, wenn du hinter deinem Tempo liegst. Trinkst du genug, bleibt es ruhig.</div>
-        <div class="grid2"><div><label>Trinken von</label><input id="r_wfrom" type="time" value="${minToHM(waterWindow().from)}"></div><div><label>bis</label><input id="r_wto" type="time" value="${minToHM(waterWindow().to)}"></div></div>
-      </div>
-      <div id="r_wfixed" style="${R.waterMode === "fixed" ? "" : "display:none"}">
-        <label>Uhrzeiten, mit Komma getrennt (leer = aus)</label><input id="r_water" value="${esc(R.water)}" placeholder="10:00,13:00,16:00,19:00">
-      </div>
+      <div class="mut small" style="margin-top:6px">🧠 Trinkzeit ${minToHM(waterWindow().from)}–${minToHM(waterWindow().to)} Uhr, abgeleitet aus deinen Schlafzeiten im Profil. Peak30 meldet sich nur, wenn du hinter deinem Tempo liegst.</div>
       <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(R.weigh)}">
       <div class="seg" style="margin-top:12px"><button id="r_close" class="${R.closeWarn ? "on" : ""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${R.sundayWaist ? "on" : ""}">📏 Bauch + Foto (So)</button></div>
     </div>
@@ -1517,8 +1510,7 @@ function vErinnerungen(){
     <button class="btn full" id="remSave" style="margin-top:6px;padding:15px">Speichern</button>
     ${NATIVE ? `<div class="mut small" style="margin-top:10px">Tipp: Mitteilung lange drücken. „+1 Glas“ trägt Wasser ein, „Genommen“ hakt das Supplement ab, ohne die App zu öffnen.</div>` : ""}`;
   const readForm = () => {
-    R.water = $("#r_water").value; R.weigh = $("#r_weigh").value;
-    R.waterMode = $("#r_wmode .on").dataset.wm; R.waterFrom = $("#r_wfrom").value || R.waterFrom; R.waterTo = $("#r_wto").value || R.waterTo;
+    R.weigh = $("#r_weigh").value; R.waterMode = "smart";
     R.closeWarn = $("#r_close").classList.contains("on"); R.sundayWaist = $("#r_waist").classList.contains("on");
     S.supps.forEach(x => { const d = document.querySelector(`[data-sdose="${x.id}"]`), t = document.querySelector(`[data-stime="${x.id}"]`);
       if (d) x.dose = d.value.trim(); if (t) x.time = t.value; });
@@ -1526,8 +1518,6 @@ function vErinnerungen(){
   };
   const reload = () => { const y = window.scrollY; save(); render(); window.scrollTo(0, y); };
   $("#remBack").onclick = () => go("mehr");
-  document.querySelectorAll("#r_wmode button").forEach(b => b.onclick = () => { document.querySelectorAll("#r_wmode button").forEach(x => x.classList.toggle("on", x === b));
-    $("#r_wsmart").style.display = b.dataset.wm === "smart" ? "" : "none"; $("#r_wfixed").style.display = b.dataset.wm === "fixed" ? "" : "none"; });
   $("#r_close").onclick = e => e.target.classList.toggle("on");
   $("#r_waist").onclick = e => e.target.classList.toggle("on");
   document.querySelectorAll("[data-sadd]").forEach(b => b.onclick = () => {
@@ -1561,12 +1551,17 @@ function parseTimes(s){
 // - Supplements, Wiegen: heute nur, wenn noch nicht erledigt
 // - Wasser (smart): nur an Kontrollpunkten, an denen du hinter deinem Tempo liegst
 const REM_DAYS = 3, KEEP_IDS = [300]; // 300 = Satzpausen-Timer, nie anfassen
+// Trinkzeit aus deinen Schlafzeiten: 30 Min. nach dem Aufstehen bis 90 Min. vor dem Schlafen
+function sleepTimes(){
+  const P = S.profile || {};
+  const wake = P.wake ? hmToMin(P.wake) : (parseTimes(S.rem.weigh)[0] ? hmToMin(S.rem.weigh) - 15 : 7*60);
+  const bed = P.bed ? hmToMin(P.bed) : hmToMin(S.settings.close) + 120;
+  return { wake:((wake % 1440) + 1440) % 1440, bed:((bed % 1440) + 1440) % 1440 };
+}
 function waterWindow(){
-  const R = S.rem, first = parseTimes(R.water)[0], list = parseTimes(R.water);
-  const from = R.waterFrom || (first ? minToHM(first.h*60 + first.m) : "09:00");
-  const closeM = hmToMin(S.settings.close), toDef = closeM >= 12*60 ? minToHM(Math.max(closeM - 30, 18*60)) : "21:00";
-  const to = R.waterTo || (list.length ? minToHM(list[list.length-1].h*60 + list[list.length-1].m) : toDef);
-  return { from:hmToMin(from), to:hmToMin(to) };
+  const { wake, bed } = sleepTimes();
+  let to = bed - 90; if (to <= wake) to += 1440; // Schlafen nach Mitternacht
+  return { from:wake + 30, to };
 }
 // Kontrollpunkte (Minuten), an denen mit dem aktuellen Stand gemahnt werden muss
 function waterPlan(dayOffset, drank){
