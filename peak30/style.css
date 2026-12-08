@@ -250,3 +250,20 @@ html,body,button,a,input,select,.entry,.list-item{touch-action:manipulation}
 .slotCard{padding-top:10px}
 .slotHd{padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:2px}
 .lnk{background:none;border:0;color:var(--acc);font-weight:700;font-size:13px;padding:4px 0;cursor:pointer}
+/* Bilder */
+.ic{display:inline-block;vertical-align:middle;object-fit:contain;flex:none}
+.lbl{display:flex;align-items:center;gap:6px}
+.btnIc{display:flex;align-items:center;justify-content:center;gap:8px}
+.emptyImg{text-align:center;color:var(--mut);padding:10px 6px 16px;font-size:14px}
+.emptyImg img{width:130px;height:130px;display:block;margin:0 auto 6px}
+.ach div img{display:block;width:64px;height:64px;margin:0 auto 6px}
+.ach div:not(.got) img{filter:grayscale(1) brightness(.6)}
+.rankImg{display:flex;justify-content:center;margin:4px 0 2px}
+.lvlSheet{text-align:center}
+.lvlSheet img{width:180px;height:180px;display:block;margin:0 auto 4px}
+.bodyTile{padding:8px 6px 12px}
+.bodyImg{width:100%;max-width:120px;aspect-ratio:1/2;object-fit:cover;border-radius:12px;display:block;margin:0 auto 4px;background:#000}
+.exImg{width:100%;height:190px;object-fit:contain;border-radius:12px;background:#000;display:block;margin-bottom:10px}
+/* Schwarzer Bildhintergrund verschmilzt mit den dunklen Karten */
+.ic,.emptyImg img,.ach div img,.rankImg img,.lvlSheet img,.exImg,.bodyImg,img[src*="empty-"]{mix-blend-mode:screen}
+.exImg,.bodyImg{background:transparent}

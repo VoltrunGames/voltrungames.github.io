@@ -63,6 +63,12 @@ function slotOf(e){
 const slotName = id => (SLOTS.find(x => x[0] === id) || SLOTS[3])[2];
 const clockHM = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
 const cloneEntry = (e, slot) => { const c = Object.assign({}, e, { id:uid(), t:clockHM() }); if (slot) c.slot = slot; return c; };
+// Bilder (Gemini-Raster, zugeschnitten als WebP in img/)
+const ic = (n, sz) => `<img class="ic" src="img/ic-${n}.webp" alt="" width="${sz||22}" height="${sz||22}">`;
+const emptyImg = (n, text) => `<div class="emptyImg"><img src="img/empty-${n}.webp" alt=""><div>${text}</div></div>`;
+const ACH_IMG = ["first-entry","first-scan","scan-pro","water7","protein7","goal7","streak7","streak30","streak100","supps30","steps10k","first-weigh","waist","1kg","3kg","5kg","goal-weight","photos4","first-train","train10","train-week","backup","kitchen7"];
+const rankOf = L => { let r = P30_TITLES[0][0]; for (const [l] of P30_TITLES) if (L >= l) r = l; return r; };
+const rankImg = (L, sz) => `<img src="img/rank-${rankOf(L)}.webp" alt="" width="${sz}" height="${sz}">`;
 function toggleSupp(d, id, val){
   d.sp = d.sp || {}; const v = val == null ? !suppTaken(d, id) : val;
   if (v) d.sp[id] = true; else { delete d.sp[id]; if (id === "kreatin") d.kr = false; }
@@ -239,7 +245,13 @@ function commit(){
   const { xp, L } = header();
   if (xp > S.xpSeen) toast("+" + (xp - S.xpSeen) + " XP");
   else if (xp < S.xpSeen) toast("−" + (S.xpSeen - xp) + " XP", "minus");
-  if (L > S.lvlSeen) setTimeout(() => toast("LEVEL " + L + "! " + titleOf(L), "lvlup"), 300);
+  if (L > S.lvlSeen) setTimeout(() => {
+    const newRank = rankOf(L) > rankOf(S.lvlSeen || 1) || L === 1;
+    openSheet(`<div class="lvlSheet"><img src="img/${newRank ? "rank-" + rankOf(L) : "levelup"}.webp" alt="">
+      <div class="mut small">LEVEL UP</div><div class="big">Level ${L}</div><div style="font-weight:800;font-size:20px">${titleOf(L)}</div>
+      ${newRank ? `<div class="mut" style="margin-top:6px">Neuer Rang freigeschaltet!</div>` : ""}
+      <button class="btn full" id="lvOk" style="margin-top:16px">Weiter so 💪</button></div>`);
+    $("#lvOk").onclick = closeSheet; }, 300);
   S.xpSeen = xp; S.lvlSeen = Math.max(S.lvlSeen, L); save();
   render();
 }
@@ -336,25 +348,25 @@ function vHeute(){
     </div>
     <div class="leftline ${over?"over":""}">${over ? fmt(-left) + " kcal über dem Ziel" : "Noch <b>" + fmt(left) + " kcal</b> übrig"}${(() => { const ea = earned(k); return ea.total ? `<br><span class="small">inkl. <b style="color:var(--r2)">+${fmt(ea.total)} kcal</b> durch Bewegung${ea.train ? " (Schritte " + fmt(ea.steps) + " · Training " + fmt(ea.train) + ")" : ""}</span>` : ""; })()}</div>
     <div class="grid2">
-      <div class="card"><div class="mut small">🧂 Snack-Budget</div><div style="font-weight:800">${fmt(t.s)} / ${st.snack}</div>${bar(t.s, st.snack, "var(--snack)")}</div>
-      <div class="card"><div class="mut small">🍫 Süß-Budget</div><div style="font-weight:800">${fmt(t.z)} / ${st.sweet}</div>${bar(t.z, st.sweet, "var(--sweet)")}</div>
+      <div class="card"><div class="mut small lbl">${ic("snack")} Snack-Budget</div><div style="font-weight:800">${fmt(t.s)} / ${st.snack}</div>${bar(t.s, st.snack, "var(--snack)")}</div>
+      <div class="card"><div class="mut small lbl">${ic("sweet")} Süß-Budget</div><div style="font-weight:800">${fmt(t.z)} / ${st.sweet}</div>${bar(t.z, st.sweet, "var(--sweet)")}</div>
     </div>
     <div class="card">
-      <div class="row between"><div><div class="mut small">💧 Wasser</div><div style="font-weight:800">${fmt(d.w)} / ${fmt(st.water)} ml</div></div>
+      <div class="row between"><div><div class="mut small lbl">${ic("water")} Wasser</div><div style="font-weight:800">${fmt(d.w)} / ${fmt(st.water)} ml</div></div>
         <button class="btn sec" id="wMinus" title="Letzten Eintrag zurücknehmen">↩︎</button></div>
       <div class="water">${Array.from({length:glasses},(_,i)=>`<span class="${i<filled?"f":""}"></span>`).join("")}</div>
       <div class="grid3"><button class="btn blue stack" id="wGlass">🥛 Glas<span class="small">${gs} ml</span></button><button class="btn blue stack" id="w500">+500<span class="small">ml</span></button><button class="btn sec stack" id="wCustom">✏️ ml<span class="small">eingeben</span></button></div>
     </div>
     <div class="card row between">
-      <div><div class="mut small">🚶 Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)")}</div>
+      <div><div class="mut small lbl">${ic("steps")} Schritte</div><div style="font-weight:800">${fmt(d.st)} / ${fmt(st.steps)}</div>${bar(d.st, st.steps, "var(--acc)")}</div>
       ${STEPS ? `<button class="btn sec" id="stSync">↻ Health</button>` : `<button class="btn sec" id="stEdit">Eintragen</button>`}
     </div>
-    ${S.supps.length ? `<div class="card"><div class="row between"><div class="mut small">💊 Supplements ${S.supps.filter(x => suppTaken(d, x.id)).length}/${S.supps.length}</div><a href="#" id="goRem" class="small">Bearbeiten</a></div>
+    ${S.supps.length ? `<div class="card"><div class="row between"><div class="mut small lbl">${ic("supps")} Supplements ${S.supps.filter(x => suppTaken(d, x.id)).length}/${S.supps.length}</div><a href="#" id="goRem" class="small">Bearbeiten</a></div>
       <div class="suppRow">${S.supps.map(x => `<button class="btn ${suppTaken(d, x.id) ? "" : "sec"}" data-supp="${esc(x.id)}">${suppTaken(d, x.id) ? "✓" : suppEmoji(x.id)} ${esc(x.name)}${x.dose ? `<span class="small"> · ${esc(x.dose)}</span>` : ""}</button>`).join("")}</div></div>` : ""}
     ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
     <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📋 Tag an Claude</button></div>
-    ${entries || `<div class="card"><div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div></div>`}
+    ${entries || `<div class="card">${emptyImg("food", "Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.")}</div>`}
     ${yd.e.length ? `<button class="btn sec full" id="copyY" style="margin-top:4px">📋 Von gestern übernehmen</button>` : ""}`;
 
   $("#addFood").onclick = () => go("essen");
@@ -1045,8 +1057,8 @@ function vKoerper(){
     ${koerperSeg()}
     <h2>Körper</h2>
     <div class="grid2">
-      <button class="btn" id="wAdd" style="padding:16px">⚖️ Gewicht</button>
-      <button class="btn sec" id="cAdd" style="padding:16px">📏 Bauch</button>
+      <button class="btn btnIc" id="wAdd" style="padding:12px">${ic("scale", 30)} Gewicht</button>
+      <button class="btn sec btnIc" id="cAdd" style="padding:12px">${ic("waist", 30)} Bauch</button>
     </div>
     <div class="card" style="margin-top:12px">
       <div class="row between"><div><div class="mut small">Wochenschnitt</div><div class="big">${cur ? r1(cur).toLocaleString("de-DE") : "–"}<span class="mut small"> kg</span></div></div>
@@ -1055,11 +1067,11 @@ function vKoerper(){
       ${bar(prog, 1, "var(--acc)")}
     </div>
     <div class="card">${chartWeight(wk)}</div>
-    <div class="card"><div class="mut small">📏 Bauchumfang (jeden Sonntag)</div>
+    <div class="card"><div class="mut small lbl">${ic("waist")} Bauchumfang (jeden Sonntag)</div>
       ${ck.length ? `<div style="font-weight:800;font-size:22px">${S.waists[ck[ck.length-1]]} cm</div>
         <div class="mut small">${ck.length>1 ? "Erste Messung: " + S.waists[ck[0]] + " cm · " + r1(S.waists[ck[ck.length-1]]-S.waists[ck[0]]).toLocaleString("de-DE") + " cm" : "Erste Messung gespeichert"}</div>` : `<div class="empty">Noch keine Messung. Maßband auf Nabelhöhe, morgens.</div>`}
     </div>
-    <h3>📸 Fortschrittsfotos (1× pro Woche)</h3>
+    <h3 class="lbl">${ic("photo", 26)} Fortschrittsfotos (1× pro Woche)</h3>
     <div class="card">
       <div class="seg" id="poseSeg">${["Vorne","Seite","Hinten"].map(x => `<button class="${x===photoPose?"on":""}" data-pose="${x}">${x}</button>`).join("")}</div>
       <button class="btn full" id="phAdd">📷 Foto aufnehmen / auswählen</button>
@@ -1118,6 +1130,7 @@ function vLevel(){
   $("#view").innerHTML = `
     <div class="card" style="text-align:center">
       <div class="mut small">LEVEL</div><div style="font-size:60px;font-weight:900;color:var(--acc);line-height:1.1">${L}</div>
+      <div class="rankImg">${rankImg(L, 120)}</div>
       <div style="font-weight:800;font-size:20px">${titleOf(L)}</div>
       ${bar(xp-a, b-a, "var(--acc2)")}<div class="mut small" style="margin-top:6px">${fmt(xp)} XP · noch ${fmt(b-xp)} bis Level ${L+1}${next ? " · „" + next[1] + "“ ab Level " + next[0] : ""}</div>
     </div>
@@ -1148,7 +1161,7 @@ function vLevel(){
     <div class="card mut small">Die Serie reißt nur, wenn du <b>zwei Tage hintereinander</b> über dem Ziel liegst oder nichts einträgst. Ein Ausrutscher ist erlaubt.</div>
     ${cd}
     <h3>Erfolge ${got.length}/${ACH.length}</h3>
-    <div class="ach">${ACH.map(x => `<div class="${got.includes(x)?"got":""}"><b>${x[0]}</b>${x[1]}</div>`).join("")}</div>`;
+    <div class="ach">${ACH.map((x, i) => `<div class="${got.includes(x)?"got":""}"><img src="img/ach-${ACH_IMG[i]}.webp" alt="" loading="lazy">${x[1]}</div>`).join("")}</div>`;
 }
 
 // ---------- Profil & automatische Ziele ----------
@@ -1219,7 +1232,8 @@ function profileWizard(first){
 }
 function wizStep(){
   const P = wiz.P, st = wiz.step, total = 6;
-  const tiles = (arr, key, sub) => `<div class="tiles">${arr.map(a => `<button class="tile ${P[key]===a[0]?"on":""}" data-t="${a[0]}"><span>${a[1]}</span><b>${a[2]}</b>${sub ? `<small>${a[3]}</small>` : ""}</button>`).join("")}</div>`;
+  const bodyImg = id => `<img class="bodyImg" src="img/body-${P.sex === "w" ? "w" : "m"}-${id}.webp" alt="" loading="lazy">`;
+  const tiles = (arr, key, sub, body) => `<div class="tiles">${arr.map(a => `<button class="tile ${body ? "bodyTile " : ""}${P[key]===a[0]?"on":""}" data-t="${a[0]}">${body ? bodyImg(a[0]) : `<span>${a[1]}</span>`}<b>${a[2]}</b>${sub ? `<small>${a[3]}</small>` : ""}</button>`).join("")}</div>`;
   const head = `<div class="mut small">Schritt ${st+1} von ${total}</div><div class="bar" style="margin:6px 0 14px"><div style="width:${(st+1)/total*100}%;background:var(--r2)"></div></div>`;
   let html = "";
   if (st === 0) html = `<h2>${wiz.first ? "Willkommen bei Peak30 👋" : "Profil & Ziele"}</h2>
@@ -1234,10 +1248,10 @@ function wizStep(){
     <h3>Schlaf</h3><div class="grid2"><div><label>Ich stehe meist auf um</label><input id="wWake" type="time" value="${esc(P.wake)}"></div>
     <div><label>Ich gehe meist schlafen um</label><input id="wBed" type="time" value="${esc(P.bed)}"></div></div>
     <div class="mut small" style="margin-top:6px">Daraus stellt die App „Küche zu“ und deine Erinnerungen ein.</div>`;
-  if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now")}`;
+  if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now", false, true)}`;
   if (st === 4){ const hr = healthyRange(P.height);
     html = `<h2>Wo willst du hin?</h2><div class="mut small">Gewichte geschätzt für ${P.height} cm und deinen Körperbau (±2–3 kg).</div>
-    <div class="tiles">${BODY_WISH.map(a => `<button class="tile ${P.wish===a[0]?"on":""}" data-t="${a[0]}"><span>${a[1]}</span><b>${a[2]}</b><small>für dich ca. <b style="color:var(--r2)">${String(goalFor(P, a[0])).replace(".", ",")} kg</b></small></button>`).join("")}</div>
+    <div class="tiles">${BODY_WISH.map(a => `<button class="tile bodyTile ${P.wish===a[0]?"on":""}" data-t="${a[0]}">${bodyImg(a[0])}<b>${a[2]}</b><small>für dich ca. <b style="color:var(--r2)">${String(goalFor(P, a[0])).replace(".", ",")} kg</b></small></button>`).join("")}</div>
     <div class="mut small" style="margin-top:10px">Gesunder Bereich für ${P.height} cm: ${hr[0]}–${hr[1]} kg. Du wiegst ${String(P.weight).replace(".", ",")} kg.</div>`; }
   if (st === 5){
     if (!P.goalWeight) P.goalWeight = suggestGoalWeight(P);
@@ -1316,7 +1330,7 @@ function vMehr(){
     <h2>Mehr</h2>
     <button class="btn full" id="profBtn" style="padding:15px;margin-bottom:12px">👤 Profil & Ziele automatisch berechnen</button>
     <div class="card">
-      <div style="font-weight:800;margin-bottom:4px">💾 Backup</div>
+      <div class="lbl" style="font-weight:800;margin-bottom:4px">${ic("backup", 26)} Backup</div>
       <div class="mut small">Deine Daten liegen nur auf diesem Handy (Fotos sind nicht im Backup). Sichere sie jede Woche in „Dateien“/iCloud. Letztes Backup: ${S.stats.lastBackup ? new Date(S.stats.lastBackup).toLocaleDateString("de-DE") : "noch nie"}.</div>
       <div class="grid2" style="margin-top:12px"><button class="btn" id="bkOut">Sichern</button><button class="btn sec" id="bkIn">Wiederherstellen</button></div>
       <input type="file" id="bkFile" accept="application/json,.json" style="display:none">
@@ -1344,7 +1358,7 @@ ${NATIVE ? "" : `    <div class="card">
         3. „URL öffnen“: <code style="word-break:break-all">${esc(base)}?steps=</code> + Ergebnis<br>
         Den Kurzbefehl auf den Homescreen legen oder als Automation abends laufen lassen.</div>
     </div>`}
-    <button class="btn sec full" id="remBtn" style="padding:15px;margin-bottom:12px">🔔 Erinnerungen & Supplements</button>
+    <button class="btn sec full" id="remBtn" style="padding:12px;margin-bottom:12px"><span class="lbl" style="justify-content:center">${ic("bell", 26)} Erinnerungen & Supplements</span></button>
     <div class="card"><button class="btn bad full" id="reset">Alle Daten löschen</button></div>
     <div class="card">
       <div style="font-weight:800;margin-bottom:4px">ℹ️ Wichtig</div>
@@ -1381,16 +1395,16 @@ function vErinnerungen(){
   const custom = S.supps.filter(x => !SUPP_PRESETS.some(p => p.id === x.id));
   $("#view").innerHTML = `
     <div class="row between"><h2>Erinnerungen</h2><button class="btn sec" id="remBack">← Mehr</button></div>
-    ${NATIVE ? `<div class="card row between"><div><div style="font-weight:800">🔔 Mitteilungen</div><div class="mut small">${R.on ? "Peak30 erinnert dich zu den Zeiten unten" : "Aus: keine Erinnerungen"}</div></div>
+    ${NATIVE ? `<div class="card row between"><div><div class="lbl" style="font-weight:800">${ic("bell", 26)} Mitteilungen</div><div class="mut small">${R.on ? "Peak30 erinnert dich zu den Zeiten unten" : "Aus: keine Erinnerungen"}</div></div>
       <button class="btn ${R.on ? "" : "sec"}" id="remOn">${R.on ? "An" : "Aus"}</button></div>`
       : `<div class="card mut small">🔔 In der Web-Version kommen keine Mitteilungen. Nutze dafür die Erinnerungen-App deines Handys. In der App kommen sie direkt aus Peak30.</div>`}
     <div class="card">
-      <div style="font-weight:800;margin-bottom:4px">💧 Wasser</div>
+      <div class="lbl" style="font-weight:800;margin-bottom:4px">${ic("water", 26)} Wasser</div>
       <label>Uhrzeiten, mit Komma getrennt (leer = aus)</label><input id="r_water" value="${esc(R.water)}" placeholder="10:00,13:00,16:00,19:00">
       <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(R.weigh)}">
       <div class="seg" style="margin-top:12px"><button id="r_close" class="${R.closeWarn ? "on" : ""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${R.sundayWaist ? "on" : ""}">📏 Bauch + Foto (So)</button></div>
     </div>
-    <h3>💊 Supplements</h3>
+    <h3 class="lbl">${ic("supps", 26)} Supplements</h3>
     <div class="mut small" style="margin:-4px 2px 8px">Ankreuzen, was du nimmst. Es erscheint dann auf „Heute“ zum Abhaken (+10 XP, wenn alles genommen).</div>
     <div class="card">
       ${S.supps.length ? S.supps.map(x => `<div class="suppEdit">
@@ -1564,10 +1578,10 @@ function upHint(id){
   return "";
 }
 function trainCard(){
-  if (trainPaused()) return `<div class="card row between"><div><div class="mut small">🏋️ Training pausiert bis ${pauseDate()}</div><div style="font-weight:700">Fokus jetzt: Essen 🍽️</div></div></div>`;
-  if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small">🏋️ Training</div><div style="font-weight:700">🛌 Ruhetag: heute nur locker gehen</div></div></div>`;
+  if (trainPaused()) return `<div class="card row between"><div><div class="mut small lbl">${ic("training")} Training pausiert bis ${pauseDate()}</div><div style="font-weight:700">Fokus jetzt: Essen 🍽️</div></div></div>`;
+  if (S.inj[dayKey()]) return `<div class="card row between"><div><div class="mut small lbl">${ic("training")} Training</div><div style="font-weight:700">🛌 Ruhetag: heute nur locker gehen</div></div></div>`;
   const done = trainToday().length, wc = weekCount(), p = PLANS[nextPlan()];
-  return `<div class="card row between"><div><div class="mut small">🏋️ Training · Woche ${wc}/3</div>
+  return `<div class="card row between"><div><div class="mut small lbl">${ic("training")} Training · Woche ${wc}/3</div>
     <div style="font-weight:700">${done ? "Heute erledigt ✓" : (S.sess ? "Läuft gerade …" : "Nächstes: " + p.n)}</div></div>
     <button class="btn ${done ? "sec" : ""}" id="goTrain">${S.sess ? "Weiter" : (done ? "Ansehen" : "Start")}</button></div>`;
 }
@@ -1608,9 +1622,9 @@ function vTraining(){
   if (trainPaused()){
     $("#view").innerHTML = `<h2>Training</h2>
       <div class="card" style="text-align:center;padding:28px 18px">
-        <div style="font-size:48px">⏸️</div>
+        <img src="img/empty-pause.webp" alt="" style="width:150px;height:150px">
         <div style="font-size:22px;font-weight:700;margin:8px 0">Pausiert bis ${pauseDate()}</div>
-        <div class="mut">Erst Rücken und Nacken klären lassen. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
+        <div class="mut">Erst gesund werden und ärztlich abklären lassen. Bis dahin zählt nur das Essen, und dein Kaloriendefizit macht trotzdem Fortschritt.<br><br>Keine Minus-XP fürs Training während der Pause.</div>
       </div>
       <div class="card mut small">Gehen nur, wenn es nicht wehtut. Werden die Schmerzen schlimmer, strahlen sie aus oder wird etwas taub: nicht bis zum Termin warten.</div>
       <button class="btn sec full" id="unpause">Pause beenden (Arzt hat grünes Licht gegeben)</button>`;
@@ -1663,6 +1677,7 @@ function vSession(){
     <div style="height:12px"></div>
     ${pl.ex.map(id => { const e = EX[id], h = upHint(id), l = lastSets(id);
       return `<div class="card">
+        <img class="exImg" src="img/ex-${id}.webp" alt="" loading="lazy">
         <div class="row between"><div style="font-weight:700;font-size:18px">${e.n}</div><button class="infoBtn" data-tip="${id}">i</button></div>
         <div class="mut small">${pl.mini ? "3 Runden" : e.s + " Sätze"} · ${e.lo}–${e.hi} ${e.sec ? "Sek." : "Wdh."}${e.side ? " pro Seite" : ""}${l ? " · letztes Mal: " + l.map(x => (e.w ? String(x.w).replace(".", ",") + "×" : "") + x.r).join(", ") : ""}</div>
         ${h ? `<div class="hint">${h}</div>` : ""}
@@ -1797,12 +1812,12 @@ function vFridge(){
     ${essenSeg()}
     <h2>Was koche ich?</h2>
     <div class="card">
-      <div class="row between"><div><div style="font-weight:700">🧊 Kühlschrank & Vorrat</div><div class="mut small">${nHave} Sachen ausgewählt · Gewürze, Salz und Öl setze ich voraus</div></div>
+      <div class="row between"><div><div class="lbl" style="font-weight:700">${ic("kitchen", 24)} Kühlschrank & Vorrat</div><div class="mut small">${nHave} Sachen ausgewählt · Gewürze, Salz und Öl setze ich voraus</div></div>
         <button class="btn sec" id="frEdit">${edit ? "Fertig" : "Bearbeiten"}</button></div>
       <button class="btn blue full" id="frScan" style="margin-top:12px">📷 Produkt scannen → in den Kühlschrank</button>
       ${edit ? secs + `<div class="row" style="margin-top:14px"><button class="btn sec" id="frClear" style="flex:1">Alles abwählen</button></div>` : ""}
     </div>
-    ${nHave ? "" : `<div class="banner warn">Tipp: Hak an, was du da hast. Dann zeigt die App, was du sofort kochen kannst.</div>`}
+    ${nHave ? "" : `<div class="card">${emptyImg("fridge", "Hak an, was du da hast. Dann zeigt die App, was du sofort kochen kannst.")}</div>`}
     ${ready.length ? `<h3>✅ Kannst du sofort kochen</h3>${ready.map(row).join("")}` : ""}
     ${almost.length ? `<h3>Fehlt nur 1 Zutat</h3>${almost.map(row).join("")}` : ""}
     ${rest.length ? `<h3>Weitere Rezepte</h3>${rest.map(row).join("")}` : ""}`;
@@ -1843,7 +1858,7 @@ function vShop(){
     <div class="row" style="gap:8px"><input id="shopIn" placeholder="Hinzufügen, z. B. Skyr" autocomplete="off"><button class="btn" id="shopAdd" style="flex:none">+</button></div>
     <div id="shopSug" class="extras" style="margin-top:8px"></div>
     ${open.length ? secs.map(sec => { const xs = open.filter(x => (x.sec || "Sonstiges") === sec); return xs.length ? `<h3>${sec}</h3><div class="card" style="padding:6px 10px">${xs.map(row).join("")}</div>` : ""; }).join("")
-      : `<div class="empty" style="margin-top:20px">Liste ist leer. Im Kühlschrank-Bereich kannst du fehlende Zutaten eines Rezepts mit einem Tipp hinzufügen.</div>`}
+      : emptyImg("shop", "Liste ist leer. Im Kühlschrank-Bereich kannst du fehlende Zutaten eines Rezepts mit einem Tipp hinzufügen.")}
     ${done.length ? `<h3>Im Wagen (${done.length})</h3><div class="card" style="padding:6px 10px">${done.map(row).join("")}</div>
       <button class="btn full" id="shopDone" style="margin-top:4px">✅ Eingekauft: in den Kühlschrank & von der Liste</button>` : ""}`;
   bindEssenSeg();
@@ -1888,7 +1903,8 @@ if (!S.stats.phase0Set){ S.stats.phase0Set = true; save(); }
 const h0 = header(); if (!S.xpSeen){ S.xpSeen = h0.xp; S.lvlSeen = h0.L; save(); }
 if (!S.stats.welcomeOk && Object.keys(S.days).length) { S.stats.welcomeOk = true; save(); }
 if (!S.stats.welcomeOk) setTimeout(() => {
-  openSheet(`<h2>Willkommen bei Peak30 👋</h2>
+  openSheet(`<img src="img/empty-welcome.webp" alt="" style="display:block;width:150px;height:150px;margin:0 auto">
+    <h2 style="text-align:center">Willkommen bei Peak30</h2>
     <div style="margin:6px 0 12px">Kalorien, Eiweiß, Wasser und Training an einem Ort: mit Scanner, Rezepten und XP. Kostenlos, ohne Konto, ohne Werbung.</div>
     <div class="card small">🔒 <b>Deine Daten bleiben auf deinem Handy.</b> Es gibt kein Konto und keinen Server. Nur beim Scannen und Suchen fragt die App die freie Datenbank Open Food Facts.</div>
     <div class="card small">🩺 <b>Kein ärztlicher Rat.</b> Peak30 rechnet mit Richtwerten. Bei Vorerkrankungen, Schwangerschaft oder Essstörungen sprich bitte vorher mit deiner Ärztin oder deinem Arzt.</div>
