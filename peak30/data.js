@@ -263,7 +263,14 @@ window.P30_INGR = {
   reis:["Reis","Vorrat"], nudeln:["Nudeln","Vorrat"], haferflocken:["Haferflocken","Vorrat"], passiert:["Passierte Tomaten","Vorrat"], tomatensosse:["Tomatensoße (Glas)","Vorrat"],
   tomatenmark:["Tomatenmark","Vorrat"], bohnen:["Kidneybohnen (Dose)","Vorrat"], mais:["Mais (Dose)","Vorrat"], kokos:["Kokosmilch light","Vorrat"], kokosn:["Kokosmilch normal","Vorrat"], paniermehl:["Paniermehl/Cornflakes","Vorrat"],
   sojasosse:["Sojasoße","Vorrat"], ketchup:["Ketchup","Vorrat"], gewuerzgurken:["Gewürzgurken","Vorrat"], popcorn:["Popcorn-Mais","Vorrat"],
-  beeren:["Beeren (TK)","Tiefkühl"], whey:["Whey","Sonstiges"]
+  beeren:["Beeren (TK)","Tiefkühl"], whey:["Whey","Sonstiges"],
+  quark:["Magerquark","Kühlregal"], huettenkaese:["Hüttenkäse","Kühlregal"], pudding:["Protein-Pudding","Kühlregal"],
+  thunfisch:["Thunfisch (Dose)","Vorrat"], vkbrot:["Vollkornbrot","Brot & Backwaren"], brezel:["Laugenbrezel","Brot & Backwaren"],
+  apfel:["Äpfel","Obst & Gemüse"], mandarinen:["Mandarinen","Obst & Gemüse"], trauben:["Weintrauben","Obst & Gemüse"],
+  edamame:["Edamame (TK)","Tiefkühl"], eis:["Eis (Wassereis/Magnum)","Tiefkühl"],
+  salzstangen:["Salzstangen","Sonstiges"], reiswaffeln:["Reiswaffeln","Sonstiges"], chips:["Chips/Pringles","Sonstiges"],
+  jerky:["Beef Jerky","Sonstiges"], schoko:["Schokolade","Sonstiges"], gummi:["Gummibärchen","Sonstiges"], kekse:["Kekse","Sonstiges"],
+  proteinriegel:["Proteinriegel","Sonstiges"], kakao:["Kakaopulver","Vorrat"], linsen:["Linsen (Dose/trocken)","Vorrat"]
 };
 window.P30_SECTIONS = ["Obst & Gemüse","Fleisch & Wurst","Kühlregal","Brot & Backwaren","Vorrat","Tiefkühl","Sonstiges"];
 

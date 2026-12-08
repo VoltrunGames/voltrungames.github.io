@@ -484,24 +484,25 @@ function bindEssenSeg(){ document.querySelectorAll("#essenSeg button").forEach(b
 // ---------- Abend-Vorschläge: was passt noch in die Rest-Kalorien? ----------
 // [Name, kcal, Eiweiß, Kategorie m/s/z, Kühlschrank-Zutat (optional)] – fertige Ideen pro Portion
 const EVENING = [
-  ["Skyr natur 250 g mit 100 g Beeren", 200, 28, "m", "beeren"], ["Magerquark 250 g mit Zimt und Süßstoff", 170, 30, "m"],
-  ["Hüttenkäse 200 g mit Gurke und Pfeffer", 190, 24, "m"], ["2 Eier gekocht + Gurke", 170, 13, "m", "eier"],
-  ["Rührei aus 3 Eiern + Tomate", 260, 20, "m", "eier"], ["Thunfisch (1 Dose) mit Gurke und Zwiebel", 140, 30, "m"],
-  ["Putenbrust-Wrap (1 Wrap, 100 g Pute, Salat, Skyr-Dip)", 330, 32, "m", "wraps"], ["Hähnchen-Salat mit 150 g Hähnchen", 300, 45, "m", "haehnchen"],
-  ["Vollkornbrot (1 Scheibe) mit Putenschinken", 160, 14, "m", "putenschinken"], ["2 Scheiben Vollkornbrot mit Frischkäse light + Putenschinken", 330, 26, "m", "putenschinken"],
-  ["Gemüsepfanne mit 150 g Hähnchen", 320, 40, "m", "haehnchen"], ["Omelett aus 3 Eiern mit Gemüse", 280, 21, "m", "eier"],
-  ["Linsensuppe (1 Teller)", 300, 18, "m"], ["Ofenkartoffel 250 g mit Kräuterquark", 320, 18, "m", "kartoffeln"],
-  ["Protein-Pudding (1 Becher)", 150, 20, "z"], ["Whey-Shake mit Wasser", 115, 23, "s"],
-  ["Skyr mit Zero-Sirup (250 g)", 160, 28, "s", "skyr"], ["Gemüsesticks + Skyr-Knoblauch-Dip", 130, 16, "s"],
-  ["Gurke + Tomaten (große Schüssel)", 60, 3, "s"], ["Salzstangen 30 g", 105, 3, "s"], ["Popcorn selbst gemacht (30 g Mais)", 140, 4, "s"],
-  ["Beef Jerky 25 g", 80, 13, "s"], ["Edamame 150 g (TK, gesalzen)", 180, 17, "s"], ["Reiswaffeln (3 Stück)", 110, 2, "s"],
-  ["Laugenbrezel klein", 160, 5, "s"], ["Saure Gurken (2 Stück)", 20, 1, "s"], ["Mini-Salami 1 Stück", 120, 5, "s"],
-  ["Wrap-Nachos light (1 Wrap + 30 g Light-Käse)", 300, 15, "s", "wraps"], ["Pringles 25 g", 135, 1, "s"],
-  ["Apfel", 80, 0, "z"], ["Banane", 105, 1, "z"], ["Mandarinen (3 Stück)", 90, 1, "z"], ["Weintrauben 150 g", 105, 1, "z"],
-  ["Zartbitterschokolade 2 Stück (20 g)", 110, 2, "z"], ["Milchschokolade 2 Rippchen (25 g)", 135, 2, "z"],
-  ["Proteinriegel", 200, 20, "z"], ["Gummibärchen 25 g", 85, 2, "z"], ["Eis am Stiel (Wassereis)", 60, 0, "z"],
-  ["Magnum Mini", 160, 2, "z"], ["Kekse 2 Stück (Butterkeks)", 90, 2, "z"], ["Skyr mit Kakao + Süßstoff", 180, 28, "z", "skyr"],
-  ["Tiefkühl-Beeren mit Skyr (\"Frozen Joghurt\")", 170, 22, "z", "skyr"], ["Kakao mit Milch 1,5 % (250 ml)", 150, 9, "z", "milch"]
+  ["Skyr natur 250 g mit 100 g Beeren", 200, 28, "m", "skyr,beeren"], ["Magerquark 250 g mit Zimt und Süßstoff", 170, 30, "m", "quark"],
+  ["Hüttenkäse 200 g mit Gurke und Pfeffer", 190, 24, "m", "huettenkaese,gurke"], ["2 Eier gekocht + Gurke", 170, 13, "m", "eier,gurke"],
+  ["Rührei aus 3 Eiern + Tomate", 260, 20, "m", "eier,tomaten"], ["Thunfisch (1 Dose) mit Gurke und Zwiebel", 140, 30, "m", "thunfisch,gurke,zwiebel"],
+  ["Putenschinken-Wrap (1 Wrap, Salat, Skyr-Dip)", 300, 24, "m", "wraps,putenschinken,salat,skyr"], ["Hähnchen-Salat mit 150 g Hähnchen", 300, 45, "m", "haehnchen,salat"],
+  ["Vollkornbrot (1 Scheibe) mit Putenschinken", 160, 14, "m", "vkbrot,putenschinken"], ["2 Scheiben Vollkornbrot mit Frischkäse light + Putenschinken", 330, 26, "m", "vkbrot,frischkaese|frischkaesen,putenschinken"],
+  ["Gemüsepfanne mit 150 g Hähnchen", 320, 40, "m", "haehnchen,paprika|karotten"], ["Omelett aus 3 Eiern mit Gemüse", 280, 21, "m", "eier,paprika|tomaten"],
+  ["Linsensuppe (1 Teller)", 300, 18, "m", "linsen"], ["Ofenkartoffel 250 g mit Kräuterquark", 320, 18, "m", "kartoffeln,quark|skyr"],
+  ["Toast (2 Scheiben) mit Light-Käse überbacken", 260, 16, "m", "toast,kaeselight|kaese"],
+  ["Protein-Pudding (1 Becher)", 150, 20, "z", "pudding"], ["Whey-Shake mit Wasser", 115, 23, "s", "whey"],
+  ["Skyr mit Zero-Sirup (250 g)", 160, 28, "s", "skyr"], ["Gemüsesticks + Skyr-Knoblauch-Dip", 130, 16, "s", "karotten|paprika|gurke,skyr"],
+  ["Gurke + Tomaten (große Schüssel)", 60, 3, "s", "gurke|tomaten"], ["Salzstangen 30 g", 105, 3, "s", "salzstangen"], ["Popcorn selbst gemacht (30 g Mais)", 140, 4, "s", "popcorn"],
+  ["Beef Jerky 25 g", 80, 13, "s", "jerky"], ["Edamame 150 g (TK, gesalzen)", 180, 17, "s", "edamame"], ["Reiswaffeln (3 Stück)", 110, 2, "s", "reiswaffeln"],
+  ["Laugenbrezel klein", 160, 5, "s", "brezel"], ["Saure Gurken (2 Stück)", 20, 1, "s", "gewuerzgurken"],
+  ["Wrap-Nachos light (1 Wrap + 30 g Light-Käse)", 300, 15, "s", "wraps,kaeselight|kaese"], ["Chips 25 g", 135, 1, "s", "chips"],
+  ["Apfel", 80, 0, "z", "apfel"], ["Banane", 105, 1, "z", "banane"], ["Mandarinen (3 Stück)", 90, 1, "z", "mandarinen"], ["Weintrauben 150 g", 105, 1, "z", "trauben"],
+  ["Schokolade 2 Stück (20 g)", 110, 2, "z", "schoko"], ["Proteinriegel", 200, 20, "z", "proteinriegel"], ["Gummibärchen 25 g", 85, 2, "z", "gummi"],
+  ["Eis am Stiel (Wassereis)", 60, 0, "z", "eis"], ["Magnum Mini", 160, 2, "z", "eis"], ["Kekse 2 Stück (Butterkeks)", 90, 2, "z", "kekse"],
+  ["Skyr mit Kakao + Süßstoff", 180, 28, "z", "skyr,kakao"], ["TK-Beeren mit Skyr (\"Frozen Joghurt\")", 170, 22, "z", "beeren,skyr"],
+  ["Kakao mit Milch 1,5 % (250 ml)", 150, 9, "z", "milch|milchn,kakao"]
 ];
 const WHOLE_RE = /pizza|doner|box|burger|menu|baguette|sandwich|bowl|teller|lasagne|gericht|fertig|auflauf|durum|wrap|kebab|bagel|brotchen|schnitzel|currywurst|nudel|reis|suppe/;
 function eveningIdeas(k, tab){
@@ -530,10 +531,15 @@ function eveningIdeas(k, tab){
     const kc = it.kcal100*gr/100, pp = it.p100*gr/100;
     add({ name, kcal:kc, p:pp, it:Object.assign({}, it, { presetG:gr }), grams:gr, tag:"Favorit", sc:score(kc, pp, 1 + Math.min(u.n, 10)/10) }); }
   // feste Ideen
+  // Ideen: wenn du deinen Kühlschrank pflegst, nur was du wirklich da hast
+  const useFridge = Object.keys(S.fridge).length > 0;
   for (const [name, kc, pp, c, need] of EVENING){ if (c !== tab || kc > limit) continue;
-    const have = need && S.fridge[need]; add({ name, kcal:kc, p:pp, it:{ name, dish:true, kcal:kc, p:pp, cat:c }, tag:have ? "Hast du da" : "", sc:score(kc, pp, have ? 0.8 : 0) }); }
+    const have = need.split(",").every(g => g.split("|").some(id => S.fridge[id]));
+    if (useFridge && !have) continue;
+    add({ name, kcal:kc, p:pp, it:{ name, dish:true, kcal:kc, p:pp, cat:c }, tag:useFridge ? "Hast du da" : "", sc:score(kc, pp, 0) }); }
   // Plan-Snacks/Shakes aus der Datenbank
   for (const [name, kc, pp, c, src] of P30_DISHES){ if (c !== tab || kc > limit || !/Snack|Shake/.test(src||"")) continue;
+    const nd = (window.P30_NEEDS || {})[name]; if (useFridge && (!nd || !nd.every(g => g.split("|").some(id => S.fridge[id])))) continue;
     add({ name, kcal:kc, p:pp, it:{ name, dish:true, kcal:kc, p:pp, cat:c }, tag:"", sc:score(kc, pp, 0) }); }
   out.sort((a, b) => b.sc - a.sc);
   return { limit, list:out.slice(0, 8) };
@@ -551,7 +557,8 @@ function eveningCard(k){
     <div class="row between"><div class="lbl" style="font-weight:800">🍽️ Was passt noch?</div><div class="mut small">${fmt(left)} kcal übrig${pLeft > 5 ? " · " + r0(pLeft) + " g Eiweiß offen" : ""}</div></div>
     <div class="seg" id="eveSeg" style="margin:10px 0 4px">${tabs.map(([id, n]) => `<button data-et="${id}" class="${eveTab === id ? "on" : ""}">${n}</button>`).join("")}</div>
     ${eveTab !== "m" && limit < left ? `<div class="mut small" style="margin:4px 2px">Im ${eveTab === "s" ? "Snack" : "Süß"}-Budget sind noch ${fmt(Math.max(0, limit))} kcal frei.</div>` : ""}
-    ${rows || `<div class="empty">${eveTab === "m" ? "Keine passende Mahlzeit mehr, schau bei Snacks." : "Budget dafür ist heute aufgebraucht."}</div>`}
+    ${rows || `<div class="empty">${limit < 40 ? "Budget dafür ist heute aufgebraucht." : Object.keys(S.fridge).length ? "Nichts Passendes im Kühlschrank. Hak unter Essen → Kühlschrank an, was du da hast." : "Keine passende Idee mehr, schau in den anderen Reitern."}</div>`}
+    ${Object.keys(S.fridge).length ? `<div class="mut small" style="margin-top:6px">Ideen nur mit dem, was in deinem Kühlschrank angehakt ist.</div>` : ""}
     <div class="mut small" style="margin-top:8px;text-align:center">Kein Hunger? Dann ist der Rest dein Bonus fürs Abnehmen. 💪</div>
   </div>`;
 }
