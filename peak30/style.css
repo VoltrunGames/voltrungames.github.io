@@ -247,3 +247,6 @@ html,body,button,a,input,select,.entry,.list-item{touch-action:manipulation}
 .suppRow .btn{padding:9px 12px;font-size:14px}
 .suppEdit{padding:10px 0;border-bottom:1px solid var(--line)}
 .suppEdit:last-child{border-bottom:0}
+.slotCard{padding-top:10px}
+.slotHd{padding-bottom:6px;border-bottom:1px solid var(--line);margin-bottom:2px}
+.lnk{background:none;border:0;color:var(--acc);font-weight:700;font-size:13px;padding:4px 0;cursor:pointer}

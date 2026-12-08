@@ -29,6 +29,7 @@ try { S = JSON.parse(localStorage.getItem(KEY)) || defaults(); } catch(e){ S = d
 const D0 = defaults();
 S.settings = Object.assign({}, D0.settings, S.settings||{});
 for (const k of ["days","weights","waists","myFoods","uses","inj","fridge","offers","units","lastAmt"]) S[k] = S[k] || {};
+S.meals = S.meals || [];
 S.shop = S.shop || [];
 S.workouts = S.workouts || [];
 S.stats = Object.assign({}, D0.stats, S.stats||{});
@@ -49,6 +50,19 @@ const suppEmoji = id => (SUPP_PRESETS.find(p => p.id === id) || {}).e || "💊";
 const suppTaken = (d, id) => !!((d.sp && d.sp[id]) || (id === "kreatin" && d.kr));
 const allSupps = d => S.supps.length > 0 && S.supps.every(x => suppTaken(d, x.id));
 const anySupp = d => !!(d.kr || (d.sp && Object.values(d.sp).some(Boolean)));
+// Mahlzeiten-Slots: automatisch über die Uhrzeit, per Eintrag änderbar
+const SLOTS = [["f","🍳","Frühstück"],["m","🍽️","Mittag"],["a","🌆","Abend"],["s","🍿","Snacks"]];
+function slotOf(e){
+  if (e.slot) return e.slot;
+  const [h, m] = String(e.t || "12:00").split(":").map(Number), mm = h*60 + (m||0);
+  if (mm >= DAY_SHIFT_H*60 && mm < 11*60) return "f";
+  if (mm >= 11*60 && mm < 15*60) return "m";
+  if (mm >= 17*60 && mm < 22*60) return "a";
+  return "s";
+}
+const slotName = id => (SLOTS.find(x => x[0] === id) || SLOTS[3])[2];
+const clockHM = () => new Date().toLocaleTimeString("de-DE",{hour:"2-digit",minute:"2-digit"});
+const cloneEntry = (e, slot) => { const c = Object.assign({}, e, { id:uid(), t:clockHM() }); if (slot) c.slot = slot; return c; };
 function toggleSupp(d, id, val){
   d.sp = d.sp || {}; const v = val == null ? !suppTaken(d, id) : val;
   if (v) d.sp[id] = true; else { delete d.sp[id]; if (id === "kreatin") d.kr = false; }
@@ -296,10 +310,18 @@ function vHeute(){
   if (parseKey(k).getDay() === 0) banners += `<div class="banner ok">🍕 Sonntag = Bestelltag: heute ${fmt(st.kcalSun)} kcal.</div>`;
 
   const gs = st.glass || 320, glasses = Math.ceil(st.water/gs), filled = Math.min(glasses, Math.floor(d.w/gs));
-  const entries = d.e.slice().reverse().map(e => `
+  const entryRow = e => `
     <div class="entry tap" data-edit="${e.id}"><span class="dot" style="background:${CAT[e.cat].c}"></span>
       <div class="nm"><div>${esc(e.name)}</div><div class="mut small">${esc(e.t||"")}${e.g?" · "+r0(e.g)+" g":""} · ${r0(e.p)} g Eiweiß</div></div>
-      <div class="kc">${fmt(e.kcal)}</div><button class="del" data-del="${e.id}">✕</button></div>`).join("");
+      <div class="kc">${fmt(e.kcal)}</div><button class="del" data-del="${e.id}">✕</button></div>`;
+  const entries = SLOTS.map(([sid, ic, nm]) => {
+    const es = d.e.filter(e => slotOf(e) === sid).sort((a, b) => (a.t||"").localeCompare(b.t||""));
+    if (!es.length) return "";
+    const kc = es.reduce((a, e) => a + e.kcal, 0), pp = es.reduce((a, e) => a + e.p, 0);
+    return `<div class="card slotCard"><div class="row between slotHd"><div><b>${ic} ${nm}</b> <span class="mut small">${fmt(kc)} kcal · ${r0(pp)} g Eiweiß</span></div>
+      <button class="lnk" data-msave="${sid}" title="Als Mahlzeit speichern">💾 Merken</button></div>${es.map(entryRow).join("")}</div>`;
+  }).join("");
+  const yk0 = addDays(k, -1), yd = peekDay(yk0);
 
   $("#view").innerHTML = `
     ${dayNav}
@@ -332,7 +354,8 @@ function vHeute(){
     ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
     <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📋 Tag an Claude</button></div>
-    <div class="card">${entries || `<div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div>`}</div>`;
+    ${entries || `<div class="card"><div class="empty">Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.</div></div>`}
+    ${yd.e.length ? `<button class="btn sec full" id="copyY" style="margin-top:4px">📋 Von gestern übernehmen</button>` : ""}`;
 
   $("#addFood").onclick = () => go("essen");
   $("#shareDay").onclick = () => shareDay(k);
@@ -354,6 +377,8 @@ function vHeute(){
     ev.stopPropagation(); const dd = day(k); dd.e = dd.e.filter(e => e.id !== b.dataset.del); commit();
   });
   document.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => editEntry(k, el.dataset.edit));
+  document.querySelectorAll("[data-msave]").forEach(b => b.onclick = ev => { ev.stopPropagation(); saveMeal(k, b.dataset.msave); });
+  const cy = $("#copyY"); if (cy) cy.onclick = () => copyDaySheet(yk0, k);
 }
 
 // Tagesbericht als Text (zum Einfügen im Claude-Chat)
@@ -385,17 +410,20 @@ function editEntry(k, id){
     <div class="grid2"><div><label>kcal</label><input id="eK" type="number" inputmode="numeric" value="${r0(e.kcal)}"></div>
       <div><label>Eiweiß (g)</label><input id="eP" type="number" inputmode="decimal" value="${r1(e.p)}"></div></div>
     <label>Uhrzeit</label><input id="eT" type="time" value="${esc(e.t || "")}">
+    <label>Mahlzeit</label><div class="seg" id="eSlot">${SLOTS.map(([id, ic, nm]) => `<button data-s="${id}" class="${slotOf(e) === id ? "on" : ""}">${ic} ${nm}</button>`).join("")}</div>
     <label>Kategorie</label>${catSeg("ecs", cat)}
     <button class="btn full" id="eSave" style="margin-top:14px">Speichern</button>
     <div class="row" style="margin-top:8px"><button class="btn sec" id="eAgain" style="flex:1">🔁 Nochmal essen</button><button class="btn bad" id="eDel" style="flex:1">Löschen</button></div>`);
   bindSeg("ecs", c => cat = c);
+  let slot = e.slot || null;
+  document.querySelectorAll("#eSlot button").forEach(b => b.onclick = () => { document.querySelectorAll("#eSlot button").forEach(x => x.classList.remove("on")); b.classList.add("on"); slot = b.dataset.s; });
   const num = id => parseFloat(String($(id).value).replace(",", "."));
   const amt = $("#eAmt");
   const exK = e.exK || 0, exP = e.exP || 0;
   if (amt) amt.oninput = () => { const v = num("#eAmt"), b = hasG ? base.g : base.portions; if (v > 0 && b > 0){ $("#eK").value = r0((base.kcal - exK) * v / b + exK); $("#eP").value = r1((base.p - exP) * v / b + exP); } };
   $("#eSave").onclick = () => {
     const kc = num("#eK"); if (!(kc >= 0)) return toast("Bitte kcal eingeben");
-    e.name = $("#eName").value.trim() || e.name; e.kcal = r0(kc); e.p = r1(num("#eP") || 0); e.cat = cat; e.t = $("#eT").value || e.t;
+    e.name = $("#eName").value.trim() || e.name; e.kcal = r0(kc); e.p = r1(num("#eP") || 0); e.cat = cat; e.t = $("#eT").value || e.t; if (slot) e.slot = slot;
     if (amt){ const v = num("#eAmt"); if (v > 0){ if (hasG) e.g = v; else e.portions = v; } }
     closeSheet(); toast("✓ Gespeichert"); commit();
   };
@@ -439,6 +467,42 @@ function essenSeg(){
     <button data-em="shop" class="${essenMode==="shop"?"on":""}">Einkauf${nShop ? " (" + nShop + ")" : ""}</button></div>`;
 }
 function bindEssenSeg(){ document.querySelectorAll("#essenSeg button").forEach(b => b.onclick = () => { essenMode = b.dataset.em; window.scrollTo(0,0); render(); }); }
+// ---------- Gespeicherte Mahlzeiten & Tag kopieren ----------
+function saveMeal(k, sid){
+  const es = peekDay(k).e.filter(e => slotOf(e) === sid); if (!es.length) return;
+  const def = "Mein " + slotName(sid) + (S.meals.some(m => m.name === "Mein " + slotName(sid)) ? " " + (S.meals.length + 1) : "");
+  openSheet(`<h2>💾 Als Mahlzeit merken</h2>
+    <div class="mut small">${es.map(e => esc(e.name)).join(", ")} · ${fmt(es.reduce((a, e) => a + e.kcal, 0))} kcal</div>
+    <label>Name</label><input id="mName" value="${esc(def)}">
+    <button class="btn full" id="mOk" style="margin-top:14px">Speichern</button>
+    <div class="mut small" style="margin-top:8px">Findest du dann unter „Essen“ ganz oben und trägst alles mit einem Tipp ein.</div>`);
+  $("#mOk").onclick = () => {
+    const name = $("#mName").value.trim() || def;
+    S.meals.push({ id:uid(), name:name.slice(0, 40), slot:sid, items:es.map(e => { const c = Object.assign({}, e); delete c.id; delete c.t; delete c.slot; return c; }) });
+    save(); closeSheet(); toast("💾 „" + name.slice(0, 24) + "“ gemerkt");
+  };
+}
+function logMeal(m){
+  const d = day(curDay()); m.items.forEach(it => d.e.push(cloneEntry(it, m.slot)));
+  m.n = (m.n || 0) + 1; toast("✓ " + m.name.slice(0, 28)); commit();
+}
+function copyDaySheet(from, to){
+  const es = peekDay(from).e.slice().sort((a, b) => (a.t||"").localeCompare(b.t||""));
+  const sel = new Set(es.map(e => e.id));
+  const draw = () => {
+    openSheet(`<h2>📋 Von gestern übernehmen</h2>
+      <div class="mut small">Antippen zum Ab- oder Anwählen. Landet ${to === dayKey() ? "heute" : "am " + parseKey(to).toLocaleDateString("de-DE")}.</div>
+      ${SLOTS.map(([sid, ic, nm]) => { const g = es.filter(e => slotOf(e) === sid); return g.length ? `<h3>${ic} ${nm}</h3>` + g.map(e => `
+        <div class="entry tap" data-cp="${e.id}"><span>${sel.has(e.id) ? "✅" : "⬜️"}</span><div class="nm"><div>${esc(e.name)}</div><div class="mut small">${r0(e.p)} g Eiweiß</div></div><div class="kc">${fmt(e.kcal)}</div></div>`).join("") : ""; }).join("")}
+      <button class="btn full" id="cpOk" style="margin-top:14px">${sel.size} übernehmen · ${fmt(es.filter(e => sel.has(e.id)).reduce((a, e) => a + e.kcal, 0))} kcal</button>`);
+    document.querySelectorAll("[data-cp]").forEach(el => el.onclick = () => { const id = el.dataset.cp; sel.has(id) ? sel.delete(id) : sel.add(id); const y = $("#sheetIn").scrollTop; draw(); $("#sheetIn").scrollTop = y; });
+    $("#cpOk").onclick = () => { if (!sel.size) return toast("Nichts ausgewählt");
+      const d = day(to); es.filter(e => sel.has(e.id)).forEach(e => d.e.push(cloneEntry(e, slotOf(e))));
+      closeSheet(); toast("✓ " + sel.size + " übernommen"); commit(); };
+  };
+  draw();
+}
+
 function vEssen(){
   if (essenMode === "fridge") return vFridge();
   if (essenMode === "shop") return vShop();
@@ -469,7 +533,11 @@ function results(){
     const tips = P30_DISHES.filter(d => d[4]==="Rezept" || d[4]==="Snack" || d[4]==="Shake").map(([name,kcal,p,cat,src]) => ({name,dish:true,kcal,p,cat,src}));
     const off = favs.length;
     shownItems = favs.concat(tips);
-    box.innerHTML = (favs.length ? `<h3>⭐ Deine Favoriten</h3>` + favs.map(itemLine).join("") : "")
+    const meals = S.meals.slice().sort((a, b) => (b.n||0) - (a.n||0));
+    box.innerHTML = (meals.length ? `<h3>🍱 Deine Mahlzeiten</h3>` + meals.map(m => `<div class="entry tap" data-meal="${m.id}"><span>${(SLOTS.find(x => x[0] === m.slot) || SLOTS[3])[1]}</span>
+        <div class="nm"><div>${esc(m.name)}</div><div class="mut small">${m.items.map(i => esc(i.name)).join(", ")}</div></div>
+        <div class="kc">${fmt(m.items.reduce((a, i) => a + i.kcal, 0))}</div><button class="del" data-mdel="${m.id}">✕</button></div>`).join("") : "")
+      + (favs.length ? `<h3>⭐ Deine Favoriten</h3>` + favs.map(itemLine).join("") : "")
       + `<h3>Deine Plan-Rezepte & Snacks</h3>` + tips.map((it,i) => itemLine(it, i+off)).join("");
   } else {
     const words = qq.split(/\s+/);
@@ -481,6 +549,9 @@ function results(){
     $("#qAsQuick").onclick = () => quickSheet(query.trim());
   }
   box.querySelectorAll("[data-it]").forEach(el => el.onclick = () => addSheet(shownItems[+el.dataset.it]));
+  box.querySelectorAll("[data-meal]").forEach(el => el.onclick = () => { const m = S.meals.find(x => x.id === el.dataset.meal); if (m) logMeal(m); });
+  box.querySelectorAll("[data-mdel]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const m = S.meals.find(x => x.id === b.dataset.mdel);
+    if (m && confirm("Mahlzeit „" + m.name + "“ löschen? Deine Einträge bleiben.")){ S.meals = S.meals.filter(x => x !== m); save(); results(); } });
 }
 
 function catSeg(id, sel){
