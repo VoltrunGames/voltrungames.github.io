@@ -267,3 +267,4 @@ html,body,button,a,input,select,.entry,.list-item{touch-action:manipulation}
 /* Schwarzer Bildhintergrund verschmilzt mit den dunklen Karten */
 .ic,.emptyImg img,.ach div img,.rankImg img,.lvlSheet img,.exImg,.bodyImg,img[src*="empty-"]{mix-blend-mode:screen}
 .exImg,.bodyImg{background:transparent}
+.eve{box-shadow:inset 0 0 0 1px rgba(166,255,0,.25)}

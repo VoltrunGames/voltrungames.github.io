@@ -363,13 +363,15 @@ function vHeute(){
     </div>
     ${S.supps.length ? `<div class="card"><div class="row between"><div class="mut small lbl">${ic("supps")} Supplements ${S.supps.filter(x => suppTaken(d, x.id)).length}/${S.supps.length}</div><a href="#" id="goRem" class="small">Bearbeiten</a></div>
       <div class="suppRow">${S.supps.map(x => `<button class="btn ${suppTaken(d, x.id) ? "" : "sec"}" data-supp="${esc(x.id)}">${suppTaken(d, x.id) ? "✓" : suppEmoji(x.id)} ${esc(x.name)}${x.dose ? `<span class="small"> · ${esc(x.dose)}</span>` : ""}</button>`).join("")}</div></div>` : ""}
+    ${!past && !closed && new Date().getHours() >= 18 ? eveningCard(k) : ""}
     ${trainCard()}
     <button class="btn full" id="addFood" style="padding:16px;font-size:17px">➕ Essen eintragen</button>
-    <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📋 Tag an Claude</button></div>
+    <div class="row between"><h3>Heute gegessen</h3><button class="btn sec" id="shareDay" style="padding:8px 12px;font-size:14px">📤 Tag teilen</button></div>
     ${entries || `<div class="card">${emptyImg("food", "Noch nichts eingetragen.<br>Tipp: Scannen ist der schnellste Weg.")}</div>`}
     ${yd.e.length ? `<button class="btn sec full" id="copyY" style="margin-top:4px">📋 Von gestern übernehmen</button>` : ""}`;
 
   $("#addFood").onclick = () => go("essen");
+  if (!past && !closed && new Date().getHours() >= 18) bindEvening(k);
   $("#shareDay").onclick = () => shareDay(k);
   $("#dPrev").onclick = () => { viewDay = addDays(k, -1); render(); window.scrollTo(0,0); };
   if (past) $("#dNext").onclick = () => { viewDay = addDays(k, 1); render(); window.scrollTo(0,0); };
@@ -393,7 +395,7 @@ function vHeute(){
   const cy = $("#copyY"); if (cy) cy.onclick = () => copyDaySheet(yk0, k);
 }
 
-// Tagesbericht als Text (zum Einfügen im Claude-Chat)
+// Tagesbericht als Text (zum Teilen: Coach, Freund, KI-Chat, Notizen)
 async function shareDay(k){
   const d = peekDay(k), t = totals(k), g = goalKcal(k), ea = earned(k);
   const lines = d.e.slice().sort((a, b) => (a.t||"").localeCompare(b.t||"")).map(e => `- ${e.t||"?"} ${e.name}${e.g ? " (" + r0(e.g) + " g)" : ""}: ${r0(e.kcal)} kcal, ${r0(e.p)} g Eiweiß [${CAT[e.cat].n}]`);
@@ -405,7 +407,7 @@ Snack: ${fmt(t.s)} / ${S.settings.snack} · Süßes: ${fmt(t.z)} / ${S.settings.
 Gegessen:
 ${lines.join("\n") || "- nichts eingetragen"}`;
   try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – jetzt im Claude-Chat einfügen"); }
+  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – einfügen, wo du willst"); }
   catch(e){ openSheet(`<h2>Tag kopieren</h2><div class="mut small">Text markieren und kopieren:</div><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
 }
 
@@ -479,6 +481,80 @@ function essenSeg(){
     <button data-em="shop" class="${essenMode==="shop"?"on":""}">Einkauf${nShop ? " (" + nShop + ")" : ""}</button></div>`;
 }
 function bindEssenSeg(){ document.querySelectorAll("#essenSeg button").forEach(b => b.onclick = () => { essenMode = b.dataset.em; window.scrollTo(0,0); render(); }); }
+// ---------- Abend-Vorschläge: was passt noch in die Rest-Kalorien? ----------
+// [Name, kcal, Eiweiß, Kategorie m/s/z, Kühlschrank-Zutat (optional)] – fertige Ideen pro Portion
+const EVENING = [
+  ["Skyr natur 250 g mit 100 g Beeren", 200, 28, "m", "beeren"], ["Magerquark 250 g mit Zimt und Süßstoff", 170, 30, "m"],
+  ["Hüttenkäse 200 g mit Gurke und Pfeffer", 190, 24, "m"], ["2 Eier gekocht + Gurke", 170, 13, "m", "eier"],
+  ["Rührei aus 3 Eiern + Tomate", 260, 20, "m", "eier"], ["Thunfisch (1 Dose) mit Gurke und Zwiebel", 140, 30, "m", "gurke"],
+  ["Putenbrust-Wrap (1 Wrap, 100 g Pute, Salat, Skyr-Dip)", 330, 32, "m", "wraps"], ["Hähnchen-Salat mit 150 g Hähnchen", 300, 45, "m", "haehnchen"],
+  ["Vollkornbrot (1 Scheibe) mit Putenschinken", 160, 14, "m", "putenschinken"], ["2 Scheiben Vollkornbrot mit Frischkäse light + Putenschinken", 330, 26, "m", "putenschinken"],
+  ["Gemüsepfanne mit 150 g Hähnchen", 320, 40, "m", "haehnchen"], ["Omelett aus 3 Eiern mit Gemüse", 280, 21, "m", "eier"],
+  ["Linsensuppe (1 Teller)", 300, 18, "m"], ["Ofenkartoffel 250 g mit Kräuterquark", 320, 18, "m", "kartoffeln"],
+  ["Protein-Pudding (1 Becher)", 150, 20, "z"], ["Whey-Shake mit Wasser", 115, 23, "s"],
+  ["Skyr mit Zero-Sirup (250 g)", 160, 28, "s", "skyr"], ["Gemüsesticks + Skyr-Knoblauch-Dip", 130, 16, "s"],
+  ["Gurke + Tomaten (große Schüssel)", 60, 3, "s"], ["Salzstangen 30 g", 105, 3, "s"], ["Popcorn selbst gemacht (30 g Mais)", 140, 4, "s"],
+  ["Beef Jerky 25 g", 80, 13, "s"], ["Edamame 150 g (TK, gesalzen)", 180, 17, "s"], ["Reiswaffeln (3 Stück)", 110, 2, "s"],
+  ["Laugenbrezel klein", 160, 5, "s"], ["Saure Gurken (2 Stück)", 20, 1, "s"], ["Mini-Salami 1 Stück", 120, 5, "s"],
+  ["Wrap-Nachos light (1 Wrap + 30 g Light-Käse)", 300, 15, "s", "wraps"], ["Pringles 25 g", 135, 1, "s"],
+  ["Apfel", 80, 0, "z"], ["Banane", 105, 1, "z"], ["Mandarinen (3 Stück)", 90, 1, "z"], ["Weintrauben 150 g", 105, 1, "z"],
+  ["Zartbitterschokolade 2 Stück (20 g)", 110, 2, "z"], ["Milchschokolade 2 Rippchen (25 g)", 135, 2, "z"],
+  ["Proteinriegel", 200, 20, "z"], ["Gummibärchen 25 g", 85, 2, "z"], ["Eis am Stiel (Wassereis)", 60, 0, "z"],
+  ["Magnum Mini", 160, 2, "z"], ["Kekse 2 Stück (Butterkeks)", 90, 2, "z"], ["Skyr mit Kakao + Süßstoff", 180, 28, "z", "skyr"],
+  ["Tiefkühl-Beeren mit Skyr (\"Frozen Joghurt\")", 170, 22, "z", "skyr"], ["Kakao mit Milch 1,5 % (250 ml)", 150, 9, "z", "milch"]
+];
+function eveningIdeas(k, tab){
+  const st = S.settings, t = totals(k), g = goalKcal(k), left = g - t.kcal, pLeft = st.protein - t.p;
+  const limit = Math.min(left, tab === "s" ? st.snack - t.s : tab === "z" ? st.sweet - t.z : left);
+  if (limit < 40) return { limit, list:[] };
+  const out = [], seen = new Set();
+  const score = (kcal, p, bonus) => (pLeft > 10 ? (p*4/Math.max(kcal, 1))*3 : 0) + (kcal/limit) + (bonus||0);
+  const add = (o) => { if (seen.has(o.name)) return; seen.add(o.name); out.push(o); };
+  // gespeicherte Mahlzeiten (nur Tab Mahlzeit)
+  if (tab === "m") for (const m of S.meals){ const kc = m.items.reduce((a, i) => a + i.kcal, 0), pp = m.items.reduce((a, i) => a + i.p, 0);
+    if (kc <= limit) add({ name:m.name, kcal:kc, p:pp, meal:m, tag:"Deine Mahlzeit", sc:score(kc, pp, 1.5) }); }
+  // Favoriten
+  for (const [name, u] of Object.entries(S.uses)){ const it = u.it; if (!it) continue; const c = catFor(it); if (c !== tab) continue;
+    if (it.dish){ if (it.kcal <= limit) add({ name, kcal:it.kcal, p:it.p, it, tag:"Favorit", sc:score(it.kcal, it.p, 1 + Math.min(u.n, 10)/10) }); continue; }
+    const base = (S.lastAmt[name] && S.lastAmt[name].g) || (S.units[name] && S.units[name].unitG) || it.portionG || 100;
+    const cap = tab === "m" ? limit : Math.min(limit, 200); // Snack/Süßes: kleine Portion vorschlagen, nicht das ganze Budget
+    let gr = base; if (it.kcal100*gr/100 > cap) gr = Math.floor(cap/it.kcal100*100/5)*5;
+    if (gr < Math.min(15, base*0.4)) continue;
+    const kc = it.kcal100*gr/100, pp = it.p100*gr/100;
+    add({ name, kcal:kc, p:pp, it:Object.assign({}, it, { presetG:gr }), grams:gr, tag:"Favorit", sc:score(kc, pp, 1 + Math.min(u.n, 10)/10) }); }
+  // feste Ideen
+  for (const [name, kc, pp, c, need] of EVENING){ if (c !== tab || kc > limit) continue;
+    const have = need && S.fridge[need]; add({ name, kcal:kc, p:pp, it:{ name, dish:true, kcal:kc, p:pp, cat:c }, tag:have ? "Hast du da" : "", sc:score(kc, pp, have ? 0.8 : 0) }); }
+  // Plan-Snacks/Shakes aus der Datenbank
+  for (const [name, kc, pp, c, src] of P30_DISHES){ if (c !== tab || kc > limit || !/Snack|Shake/.test(src||"")) continue;
+    add({ name, kcal:kc, p:pp, it:{ name, dish:true, kcal:kc, p:pp, cat:c }, tag:"", sc:score(kc, pp, 0) }); }
+  out.sort((a, b) => b.sc - a.sc);
+  return { limit, list:out.slice(0, 8) };
+}
+let eveTab = null;
+function eveningCard(k){
+  const st = S.settings, t = totals(k), left = goalKcal(k) - t.kcal, pLeft = st.protein - t.p;
+  if (left < 100) return `<div class="card eve"><div class="lbl" style="font-weight:800">🍽️ Was passt noch?</div><div class="mut small" style="margin-top:4px">Dein Kalorienziel ist für heute erreicht. Hunger? Wasser, Tee oder ein Zero-Getränk, und morgen geht's weiter. 💪</div></div>`;
+  const tabs = [["m", "Mahlzeit"], ["s", "Snack"], ["z", "Süßes"]];
+  if (!eveTab) eveTab = pLeft > 15 ? "m" : "s";
+  const { limit, list } = eveningIdeas(k, eveTab);
+  const rows = list.map((o, i) => `<div class="entry tap" data-eve="${i}"><div class="nm"><div>${esc(o.name)}</div>
+      <div class="mut small">${o.grams ? o.grams + " g · " : ""}${r0(o.p)} g Eiweiß${o.tag ? ` · <span style="color:var(--r2)">${o.tag}</span>` : ""}</div></div><div class="kc">${fmt(o.kcal)}</div></div>`).join("");
+  return `<div class="card eve">
+    <div class="row between"><div class="lbl" style="font-weight:800">🍽️ Was passt noch?</div><div class="mut small">${fmt(left)} kcal übrig${pLeft > 5 ? " · " + r0(pLeft) + " g Eiweiß offen" : ""}</div></div>
+    <div class="seg" id="eveSeg" style="margin:10px 0 4px">${tabs.map(([id, n]) => `<button data-et="${id}" class="${eveTab === id ? "on" : ""}">${n}</button>`).join("")}</div>
+    ${eveTab !== "m" && limit < left ? `<div class="mut small" style="margin:4px 2px">Im ${eveTab === "s" ? "Snack" : "Süß"}-Budget sind noch ${fmt(Math.max(0, limit))} kcal frei.</div>` : ""}
+    ${rows || `<div class="empty">${eveTab === "m" ? "Keine passende Mahlzeit mehr, schau bei Snacks." : "Budget dafür ist heute aufgebraucht."}</div>`}
+    <div class="mut small" style="margin-top:8px;text-align:center">Kein Hunger? Dann ist der Rest dein Bonus fürs Abnehmen. 💪</div>
+  </div>`;
+}
+function bindEvening(k){
+  document.querySelectorAll("#eveSeg button").forEach(b => b.onclick = () => { eveTab = b.dataset.et; const y = window.scrollY; render(); window.scrollTo(0, y); });
+  const { list } = eveningIdeas(k, eveTab || "m");
+  document.querySelectorAll("[data-eve]").forEach(el => el.onclick = () => { const o = list[+el.dataset.eve]; if (!o) return;
+    if (o.meal) logMeal(o.meal); else { viewDay = null; addSheet(o.it); } });
+}
+
 // ---------- Gespeicherte Mahlzeiten & Tag kopieren ----------
 function saveMeal(k, sid){
   const es = peekDay(k).e.filter(e => slotOf(e) === sid); if (!es.length) return;
@@ -718,7 +794,7 @@ function addSheet(it){
   // Stück-Definition: gespeichert > Basis-Portion > Schätzung
   const generic = !it.portion || /^(Portion|Packung)$/.test(it.portion);
   const guess = generic ? guessUnit(it) : null;
-  const saved = S.units[it.name] || {}, last = S.lastAmt[it.name] || {};
+  const saved = S.units[it.name] || {}, last = it.presetG ? { mode:"g", g:it.presetG } : (S.lastAmt[it.name] || {});
   let unitName = saved.unitName || it.unitName || (guess ? guess.name : (it.portion || "Stück"));
   let unitG = saved.unitG || it.unitG || (guess ? guess.g : (it.portionG || 100));
   let mode = last.mode || ((saved.unitName || it.unitName || guess || !generic) ? "unit" : "g");
@@ -1019,7 +1095,7 @@ function vVerlauf(){
       ${S.supps.length ? `<div><b>${ws.kr}</b><span>Tage Supplements</span></div>` : ""}
       <div><b style="color:${wDiff == null ? "var(--txt)" : wDiff <= 0 ? "var(--r2)" : "var(--bad)"}">${wDiff == null ? (ws.wNow ? f1(ws.wNow) + " kg" : "–") : (wDiff > 0 ? "+" : "") + f1(wDiff) + " kg"}</b><span>${wDiff == null ? "Gewicht Ø" : "Gewicht zur Vorwoche"}</span></div>
     </div>
-    <button class="btn sec full" id="shareWeek">📋 Woche an Claude (für den Check-in)</button>`;
+    <button class="btn sec full" id="shareWeek">📤 Woche teilen</button>`;
   bindKSeg();
   const mv = n => { const d = new Date(y, m - 1 + n, 1); calMonth = d.getFullYear() + "-" + pad(d.getMonth() + 1); render(); };
   $("#mPrev").onclick = () => mv(-1); $("#mNext").onclick = () => mv(1);
@@ -1043,7 +1119,7 @@ Gewicht Ø: ${ws.wNow ? f1(ws.wNow) + " kg" : "–"}${ws.wPrev ? " (Vorwoche " +
 Tage:
 ${lines.join("\n")}`;
   try { if (navigator.share){ await navigator.share({ text:txt }); return; } } catch(e){ if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – jetzt im Claude-Chat einfügen"); }
+  try { await navigator.clipboard.writeText(txt); toast("📋 Kopiert – einfügen, wo du willst"); }
   catch(e){ openSheet(`<h2>Woche kopieren</h2><textarea style="width:100%;height:300px;background:#2c2c2e;color:#fff;border:0;border-radius:12px;padding:10px;font-size:14px">${esc(txt)}</textarea>`); }
 }
 function vKoerper(){
