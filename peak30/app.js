@@ -1623,6 +1623,15 @@ async function scheduleReminders(loud){
       if (S.rem.closeWarn){ const when = at(dOff, ((hmToMin(S.settings.close) - 15) % 1440 + 1440) % 1440);
         if (future(when)) list.push({ id:1210 + dOff, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ at:when, allowWhileIdle:true } }); }
     }
+    // Comeback: wer die App ein paar Tage nicht öffnet, bekommt Motivation (wird bei jedem Öffnen nach hinten geschoben)
+    const lw = latestAvg(), toGo = lw && S.settings.goalWeight ? r1(lw - S.settings.goalWeight) : null;
+    const COME = [
+      ["🏔️ Du kommst jeden Tag etwas näher", "Bleib jetzt dran! Ein Eintrag reicht schon, um wieder im Spiel zu sein."],
+      ["🔥 Dein Gipfel wartet", toGo > 0 ? "Noch " + String(toGo).replace(".", ",") + " kg bis zu deinem Ziel. Jeder Tag zählt, auch heute." : "Kleine Schritte, großer Unterschied. Trag heute einfach eine Mahlzeit ein."],
+      ["💪 Nicht aufgeben", "Ein schlechter Tag macht nichts kaputt. Aufhören schon. Komm zurück, dein Level wartet."]
+    ];
+    [3, 5, 8].forEach((dOff, i) => { const d = parseKey(addDays(dayKey(), dOff)); d.setHours(18, 30, 0, 0);
+      list.push({ id:1300 + i, title:COME[i][0], body:COME[i][1], schedule:{ at:d, allowWhileIdle:true } }); });
     (S.settings.kcalPlan || []).forEach((p, i) => { const d = parseKey(p.from); d.setHours(9, 0, 0, 0);
       if (d > new Date()) list.push({ id:220 + i, title:"🎯 Neue Phase ab heute", body:"Dein Ziel ist jetzt " + fmt(p.kcal) + " kcal (Mo–Sa). Die App hat schon umgestellt. Du schaffst das!", schedule:{ at:d, allowWhileIdle:true } }); });
     if (S.rem.sundayWaist) list.push({ id:202, title:"📏📸 Sonntag: Bauch messen + Wochenfoto", body:"Maßband auf Nabelhöhe, dann 3 Fotos unter „Körper“. +35 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
