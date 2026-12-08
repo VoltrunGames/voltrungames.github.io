@@ -486,7 +486,7 @@ function bindEssenSeg(){ document.querySelectorAll("#essenSeg button").forEach(b
 const EVENING = [
   ["Skyr natur 250 g mit 100 g Beeren", 200, 28, "m", "beeren"], ["Magerquark 250 g mit Zimt und Süßstoff", 170, 30, "m"],
   ["Hüttenkäse 200 g mit Gurke und Pfeffer", 190, 24, "m"], ["2 Eier gekocht + Gurke", 170, 13, "m", "eier"],
-  ["Rührei aus 3 Eiern + Tomate", 260, 20, "m", "eier"], ["Thunfisch (1 Dose) mit Gurke und Zwiebel", 140, 30, "m", "gurke"],
+  ["Rührei aus 3 Eiern + Tomate", 260, 20, "m", "eier"], ["Thunfisch (1 Dose) mit Gurke und Zwiebel", 140, 30, "m"],
   ["Putenbrust-Wrap (1 Wrap, 100 g Pute, Salat, Skyr-Dip)", 330, 32, "m", "wraps"], ["Hähnchen-Salat mit 150 g Hähnchen", 300, 45, "m", "haehnchen"],
   ["Vollkornbrot (1 Scheibe) mit Putenschinken", 160, 14, "m", "putenschinken"], ["2 Scheiben Vollkornbrot mit Frischkäse light + Putenschinken", 330, 26, "m", "putenschinken"],
   ["Gemüsepfanne mit 150 g Hähnchen", 320, 40, "m", "haehnchen"], ["Omelett aus 3 Eiern mit Gemüse", 280, 21, "m", "eier"],
@@ -503,6 +503,7 @@ const EVENING = [
   ["Magnum Mini", 160, 2, "z"], ["Kekse 2 Stück (Butterkeks)", 90, 2, "z"], ["Skyr mit Kakao + Süßstoff", 180, 28, "z", "skyr"],
   ["Tiefkühl-Beeren mit Skyr (\"Frozen Joghurt\")", 170, 22, "z", "skyr"], ["Kakao mit Milch 1,5 % (250 ml)", 150, 9, "z", "milch"]
 ];
+const WHOLE_RE = /pizza|doner|box|burger|menu|baguette|sandwich|bowl|teller|lasagne|gericht|fertig|auflauf|durum|wrap|kebab|bagel|brotchen|schnitzel|currywurst|nudel|reis|suppe/;
 function eveningIdeas(k, tab){
   const st = S.settings, t = totals(k), g = goalKcal(k), left = g - t.kcal, pLeft = st.protein - t.p;
   const limit = Math.min(left, tab === "s" ? st.snack - t.s : tab === "z" ? st.sweet - t.z : left);
@@ -516,10 +517,16 @@ function eveningIdeas(k, tab){
   // Favoriten
   for (const [name, u] of Object.entries(S.uses)){ const it = u.it; if (!it) continue; const c = catFor(it); if (c !== tab) continue;
     if (it.dish){ if (it.kcal <= limit) add({ name, kcal:it.kcal, p:it.p, it, tag:"Favorit", sc:score(it.kcal, it.p, 1 + Math.min(u.n, 10)/10) }); continue; }
-    const base = (S.lastAmt[name] && S.lastAmt[name].g) || (S.units[name] && S.units[name].unitG) || it.portionG || 100;
-    const cap = tab === "m" ? limit : Math.min(limit, 200); // Snack/Süßes: kleine Portion vorschlagen, nicht das ganze Budget
-    let gr = base; if (it.kcal100*gr/100 > cap) gr = Math.floor(cap/it.kcal100*100/5)*5;
-    if (gr < Math.min(15, base*0.4)) continue;
+    // übliche Menge: so viel, wie du sonst davon isst
+    const la = S.lastAmt[name] || {}, un = S.units[name] || {}, unitG = un.unitG || it.unitG || it.portionG || 100;
+    const usual = la.mode === "unit" ? (la.n || 1) * unitG : (la.g || unitG);
+    const cap = tab === "m" ? limit : Math.min(limit, 200);
+    let gr = usual;
+    if (it.kcal100*gr/100 > cap){
+      // Ganze Sachen (Pizza, Döner-Box, Burger …) nie halbieren, nur Portionierbares wie Chips, Nüsse, Schokolade
+      if (tab === "m" || WHOLE_RE.test(norm(name))) continue;
+      gr = Math.floor(cap/it.kcal100*100/5)*5; if (gr < 15) continue;
+    }
     const kc = it.kcal100*gr/100, pp = it.p100*gr/100;
     add({ name, kcal:kc, p:pp, it:Object.assign({}, it, { presetG:gr }), grams:gr, tag:"Favorit", sc:score(kc, pp, 1 + Math.min(u.n, 10)/10) }); }
   // feste Ideen
