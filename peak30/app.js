@@ -241,7 +241,7 @@ function header(){
   return { xp, L };
 }
 function commit(){
-  save();
+  save(); if (typeof rescheduleSoon === "function") rescheduleSoon();
   const { xp, L } = header();
   if (xp > S.xpSeen) toast("+" + (xp - S.xpSeen) + " XP");
   else if (xp < S.xpSeen) toast("−" + (S.xpSeen - xp) + " XP", "minus");
@@ -1490,12 +1490,19 @@ function vErinnerungen(){
       : `<div class="card mut small">🔔 In der Web-Version kommen keine Mitteilungen. Nutze dafür die Erinnerungen-App deines Handys. In der App kommen sie direkt aus Peak30.</div>`}
     <div class="card">
       <div class="lbl" style="font-weight:800;margin-bottom:4px">${ic("water", 26)} Wasser</div>
-      <label>Uhrzeiten, mit Komma getrennt (leer = aus)</label><input id="r_water" value="${esc(R.water)}" placeholder="10:00,13:00,16:00,19:00">
+      <div class="seg" id="r_wmode" style="margin-top:6px"><button data-wm="smart" class="${R.waterMode !== "fixed" ? "on" : ""}">🧠 Smart</button><button data-wm="fixed" class="${R.waterMode === "fixed" ? "on" : ""}">⏰ Feste Zeiten</button></div>
+      <div id="r_wsmart" style="${R.waterMode === "fixed" ? "display:none" : ""}">
+        <div class="mut small" style="margin-top:6px">Meldet sich nur, wenn du hinter deinem Tempo liegst. Trinkst du genug, bleibt es ruhig.</div>
+        <div class="grid2"><div><label>Trinken von</label><input id="r_wfrom" type="time" value="${minToHM(waterWindow().from)}"></div><div><label>bis</label><input id="r_wto" type="time" value="${minToHM(waterWindow().to)}"></div></div>
+      </div>
+      <div id="r_wfixed" style="${R.waterMode === "fixed" ? "" : "display:none"}">
+        <label>Uhrzeiten, mit Komma getrennt (leer = aus)</label><input id="r_water" value="${esc(R.water)}" placeholder="10:00,13:00,16:00,19:00">
+      </div>
       <label>⚖️ Wiegen um (leer = aus)</label><input id="r_weigh" type="time" value="${esc(R.weigh)}">
       <div class="seg" style="margin-top:12px"><button id="r_close" class="${R.closeWarn ? "on" : ""}">🌙 Küche zu −15 Min.</button><button id="r_waist" class="${R.sundayWaist ? "on" : ""}">📏 Bauch + Foto (So)</button></div>
     </div>
     <h3 class="lbl">${ic("supps", 26)} Supplements</h3>
-    <div class="mut small" style="margin:-4px 2px 8px">Ankreuzen, was du nimmst. Es erscheint dann auf „Heute“ zum Abhaken (+10 XP, wenn alles genommen).</div>
+    <div class="mut small" style="margin:-4px 2px 8px">Ankreuzen, was du nimmst. Es erscheint auf „Heute“ zum Abhaken (+10 XP, wenn alles genommen). Schon abgehakt? Dann kommt an dem Tag keine Erinnerung mehr.</div>
     <div class="card">
       ${S.supps.length ? S.supps.map(x => `<div class="suppEdit">
         <div class="row between"><div style="font-weight:700">${suppEmoji(x.id)} ${esc(x.name)}</div><button class="del" data-srm="${esc(x.id)}" title="Entfernen">✕</button></div>
@@ -1511,6 +1518,7 @@ function vErinnerungen(){
     ${NATIVE ? `<div class="mut small" style="margin-top:10px">Tipp: Mitteilung lange drücken. „+1 Glas“ trägt Wasser ein, „Genommen“ hakt das Supplement ab, ohne die App zu öffnen.</div>` : ""}`;
   const readForm = () => {
     R.water = $("#r_water").value; R.weigh = $("#r_weigh").value;
+    R.waterMode = $("#r_wmode .on").dataset.wm; R.waterFrom = $("#r_wfrom").value || R.waterFrom; R.waterTo = $("#r_wto").value || R.waterTo;
     R.closeWarn = $("#r_close").classList.contains("on"); R.sundayWaist = $("#r_waist").classList.contains("on");
     S.supps.forEach(x => { const d = document.querySelector(`[data-sdose="${x.id}"]`), t = document.querySelector(`[data-stime="${x.id}"]`);
       if (d) x.dose = d.value.trim(); if (t) x.time = t.value; });
@@ -1518,6 +1526,8 @@ function vErinnerungen(){
   };
   const reload = () => { const y = window.scrollY; save(); render(); window.scrollTo(0, y); };
   $("#remBack").onclick = () => go("mehr");
+  document.querySelectorAll("#r_wmode button").forEach(b => b.onclick = () => { document.querySelectorAll("#r_wmode button").forEach(x => x.classList.toggle("on", x === b));
+    $("#r_wsmart").style.display = b.dataset.wm === "smart" ? "" : "none"; $("#r_wfixed").style.display = b.dataset.wm === "fixed" ? "" : "none"; });
   $("#r_close").onclick = e => e.target.classList.toggle("on");
   $("#r_waist").onclick = e => e.target.classList.toggle("on");
   document.querySelectorAll("[data-sadd]").forEach(b => b.onclick = () => {
@@ -1547,40 +1557,82 @@ function parseTimes(s){
   return String(s||"").split(/[,;\s]+/).map(t => t.trim()).filter(t => /^\d{1,2}:\d{2}$/.test(t))
     .map(t => { const [h,m] = t.split(":").map(Number); return { h, m }; }).filter(t => t.h < 24 && t.m < 60);
 }
+// Erinnerungen werden für heute + 2 Tage als feste Termine geplant und bei jeder Änderung neu berechnet:
+// - Supplements, Wiegen: heute nur, wenn noch nicht erledigt
+// - Wasser (smart): nur an Kontrollpunkten, an denen du hinter deinem Tempo liegst
+const REM_DAYS = 3, KEEP_IDS = [300]; // 300 = Satzpausen-Timer, nie anfassen
+function waterWindow(){
+  const R = S.rem, first = parseTimes(R.water)[0], list = parseTimes(R.water);
+  const from = R.waterFrom || (first ? minToHM(first.h*60 + first.m) : "09:00");
+  const closeM = hmToMin(S.settings.close), toDef = closeM >= 12*60 ? minToHM(Math.max(closeM - 30, 18*60)) : "21:00";
+  const to = R.waterTo || (list.length ? minToHM(list[list.length-1].h*60 + list[list.length-1].m) : toDef);
+  return { from:hmToMin(from), to:hmToMin(to) };
+}
+// Kontrollpunkte (Minuten), an denen mit dem aktuellen Stand gemahnt werden muss
+function waterPlan(dayOffset, drank){
+  const goal = S.settings.water, gs = S.settings.glass || 250, { from, to } = waterWindow(), out = [];
+  if (to <= from + 60) return out;
+  const nowM = dayOffset === 0 ? new Date().getHours()*60 + new Date().getMinutes() : -1;
+  for (let t = from + 90; t <= to; t += 90){
+    if (t <= nowM + 5) continue;
+    const should = goal * (t - from) / (to - from), gap = should - drank;
+    if (gap < gs * 0.75) continue; // im Plan: keine Meldung
+    const glasses = Math.max(1, Math.round(gap / gs));
+    const left = goal - drank, slots = Math.max(1, Math.round((to - t) / 90) + 1);
+    out.push({ t, gap:Math.round(gap), glasses, perSlot:Math.ceil(left / slots / 50) * 50 });
+  }
+  return out;
+}
+let remTimer = null;
+function rescheduleSoon(){ if (!LN || !S.rem.on) return; clearTimeout(remTimer); remTimer = setTimeout(() => scheduleReminders(false), 1500); }
 async function scheduleReminders(loud){
   if (!LN) return;
   try {
     const pend = await LN.getPending();
-    if (pend.notifications && pend.notifications.length) await LN.cancel({ notifications:pend.notifications.map(n => ({ id:n.id })) });
+    const old = (pend.notifications || []).filter(n => !KEEP_IDS.includes(+n.id));
+    if (old.length) await LN.cancel({ notifications:old.map(n => ({ id:n.id })) });
     if (!S.rem.on){ if (loud) toast("Erinnerungen aus"); return; }
     let perm = await LN.checkPermissions();
     if (perm.display !== "granted") perm = await LN.requestPermissions();
     if (perm.display !== "granted"){ toast("Mitteilungen in den iPhone-Einstellungen erlauben"); return; }
-    const gs = S.settings.glass || 320;
+    const gs = S.settings.glass || 320, now = new Date(), list = [];
     await LN.registerActionTypes({ types:[
       { id:"WATER", actions:[{ id:"wglass", title:"+1 Glas (" + gs + " ml)" }, { id:"w500", title:"+500 ml" }] },
       { id:"CREATINE", actions:[{ id:"krdone", title:"Genommen ✓" }] },
       { id:"SUPP", actions:[{ id:"spdone", title:"Genommen ✓" }] } ] });
-    const list = []; let id = 100;
-    for (const t of parseTimes(S.rem.water)) list.push({ id:id++, title:"💧 Zeit für Wasser", body:"Ein Glas jetzt. Lange drücken → „+1 Glas“, dann ist es eingetragen.",
-      actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ on:{ hour:t.h, minute:t.m }, allowWhileIdle:true } });
-    if (S.rem.closeWarn){
-      const c = hmToMin(S.settings.close) - 15, h = Math.floor(((c%1440)+1440)%1440/60), m = ((c%60)+60)%60;
-      list.push({ id:200, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ on:{ hour:h, minute:m }, allowWhileIdle:true } });
+    const at = (dOff, min) => { const d = parseKey(addDays(dayKey(), dOff)); d.setHours(Math.floor(min/60), min % 60, 0, 0); if (min < DAY_SHIFT_H*60) d.setDate(d.getDate() + 1); return d; };
+    const future = d => d > new Date(now.getTime() + 30000);
+    for (let dOff = 0; dOff < REM_DAYS; dOff++){
+      const k = addDays(dayKey(), dOff), d = dOff === 0 ? peekDay(k) : { w:0, sp:{}, kr:false };
+      // Wasser
+      if (S.rem.waterMode === "fixed"){
+        parseTimes(S.rem.water).forEach((t, i) => { const when = at(dOff, t.h*60 + t.m);
+          if (future(when) && d.w < S.settings.water) list.push({ id:1000 + dOff*30 + i, title:"💧 Zeit für Wasser", body:"Ein Glas jetzt. Lange drücken → „+1 Glas“.", actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ at:when, allowWhileIdle:true } }); });
+      } else if (d.w < S.settings.water){
+        waterPlan(dOff, d.w).slice(0, 8).forEach((c, i) => { const when = at(dOff, c.t); if (!future(when)) return;
+          list.push({ id:1000 + dOff*30 + i, title:dOff === 0 ? "💧 Du hängst " + fmt(c.gap) + " ml hinterher" : "💧 Zeit für Wasser",
+            body:dOff === 0 ? (c.glasses > 1 ? c.glasses + " Gläser" : "1 Glas") + " jetzt, dann bist du wieder im Plan. Lange drücken → „+1 Glas“." : "Ein Glas jetzt hält dich im Plan. Lange drücken → „+1 Glas“.",
+            actionTypeId:"WATER", extra:{ type:"water" }, schedule:{ at:when, allowWhileIdle:true } }); });
+      }
+      // Supplements: nur was heute noch fehlt
+      const byTime = {};
+      S.supps.forEach(x => { const t = parseTimes(x.time)[0]; if (!t || (dOff === 0 && suppTaken(d, x.id))) return; (byTime[x.time] = byTime[x.time] || { t, xs:[] }).xs.push(x); });
+      Object.values(byTime).slice(0, 6).forEach((g, i) => { const when = at(dOff, g.t.h*60 + g.t.m); if (!future(when)) return;
+        list.push({ id:1100 + dOff*10 + i, title:"💊 " + g.xs.map(x => x.name).join(" + "), body:g.xs.map(x => x.name + (x.dose ? " " + x.dose : "")).join(", ") + ". Lange drücken → „Genommen“.",
+          actionTypeId:"SUPP", extra:{ type:"supp", ids:g.xs.map(x => x.id) }, schedule:{ at:when, allowWhileIdle:true } }); });
+      // Wiegen: nur wenn heute noch nicht gewogen
+      const w = parseTimes(S.rem.weigh)[0];
+      if (w && !(dOff === 0 && S.weights[calKey()])){ const when = at(dOff, w.h*60 + w.m);
+        if (future(when)) list.push({ id:1200 + dOff, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ at:when, allowWhileIdle:true } }); }
+      // Küche zu
+      if (S.rem.closeWarn){ const when = at(dOff, ((hmToMin(S.settings.close) - 15) % 1440 + 1440) % 1440);
+        if (future(when)) list.push({ id:1210 + dOff, title:"🌙 Küche zu in 15 Minuten", body:"Letzter Snack jetzt, danach Zähne putzen.", schedule:{ at:when, allowWhileIdle:true } }); }
     }
-    // Supplements: eine Mitteilung pro Uhrzeit (mehrere zur selben Zeit werden zusammengefasst)
-    const byTime = {};
-    S.supps.forEach(x => { const t = parseTimes(x.time)[0]; if (t) (byTime[x.time] = byTime[x.time] || { t, xs:[] }).xs.push(x); });
-    Object.values(byTime).slice(0, 10).forEach((g, i) => list.push({ id:230 + i,
-      title:"💊 " + g.xs.map(x => x.name).join(" + "), body:g.xs.map(x => x.name + (x.dose ? " " + x.dose : "")).join(", ") + ". Lange drücken → „Genommen“.",
-      actionTypeId:"SUPP", extra:{ type:"supp", ids:g.xs.map(x => x.id) }, schedule:{ on:{ hour:g.t.h, minute:g.t.m }, allowWhileIdle:true } }));
-    const w = parseTimes(S.rem.weigh)[0];
-    if (w) list.push({ id:201, title:"⚖️ Wiegen", body:"Nach dem Klo, vor dem Frühstück. +10 XP", extra:{ type:"weigh" }, schedule:{ on:{ hour:w.h, minute:w.m }, allowWhileIdle:true } });
     (S.settings.kcalPlan || []).forEach((p, i) => { const d = parseKey(p.from); d.setHours(9, 0, 0, 0);
       if (d > new Date()) list.push({ id:220 + i, title:"🎯 Neue Phase ab heute", body:"Dein Ziel ist jetzt " + fmt(p.kcal) + " kcal (Mo–Sa). Die App hat schon umgestellt. Du schaffst das!", schedule:{ at:d, allowWhileIdle:true } }); });
     if (S.rem.sundayWaist) list.push({ id:202, title:"📏📸 Sonntag: Bauch messen + Wochenfoto", body:"Maßband auf Nabelhöhe, dann 3 Fotos unter „Körper“. +35 XP", extra:{ type:"waist" }, schedule:{ on:{ weekday:1, hour:10, minute:0 }, allowWhileIdle:true } });
     if (list.length) await LN.schedule({ notifications:list });
-    if (loud) toast("🔔 " + list.length + " Erinnerungen aktiv");
+    if (loud) toast("🔔 " + list.length + " Erinnerungen geplant");
   } catch(e){ if (loud) toast("Erinnerungen fehlgeschlagen: " + (e && e.message || e)); }
 }
 if (LN){
@@ -1611,7 +1663,7 @@ async function syncSteps(loud){
   stepsBusy = false;
 }
 if (STEPS){
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncSteps(false); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible"){ syncSteps(false); rescheduleSoon(); } });
   setInterval(() => syncSteps(false), 5*60*1000);
 }
 
