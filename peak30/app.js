@@ -249,8 +249,8 @@ function vHeute(){
   if (viewDay === dayKey()) viewDay = null;
   const k = curDay(), d = peekDay(k), t = totals(k), g = goalKcal(k), st = S.settings;
   const left = g - t.kcal, over = left < 0;
-  const now = nowHM(), close = hmToMin(st.close);
-  const closed = now >= close || now < DAY_SHIFT_H*60;
+  const now = nowHM(), close = hmToMin(st.close), afterMid = close < DAY_SHIFT_H*60;
+  const closed = afterMid ? (now >= close && now < DAY_SHIFT_H*60) : (now >= close || now < DAY_SHIFT_H*60);
   let banners = "";
   const past = !!viewDay;
   const dayNav = `<div class="daynav"><button class="btn sec" id="dPrev">‹</button>
@@ -259,7 +259,7 @@ function vHeute(){
     <button class="btn sec" id="dNext" ${past ? "" : "disabled style='opacity:.3'"}>›</button></div>`;
   if (past) banners += `<div class="banner warn">📅 Du bearbeitest einen vergangenen Tag. Neue Einträge landen an diesem Tag.</div>`;
   if (past) {} else if (closed) banners += `<div class="banner bad">🌙 Küche ist zu (ab ${esc(st.close)}). Zähne putzen, Wasser trinken, ab ins Bett.</div>`;
-  else if (close - now <= 60) banners += `<div class="banner warn">⏰ Küche schließt in ${close-now} Min.</div>`;
+  else if ((close - now + 1440) % 1440 <= 60) banners += `<div class="banner warn">⏰ Küche schließt in ${(close - now + 1440) % 1440} Min.</div>`;
   const hr = new Date().getHours();
   if (hr >= 10 && hr < 22){
     const should = st.water * Math.min(1, (hr-8)/14);
@@ -1060,11 +1060,19 @@ function calcGoals(P){
   return { bmr:Math.round(bmr), tdee:Math.round(tdee), kcal:mon, kcalSun:sun, protein, water, steps:act[5],
     snack:r50(mon * 0.15), sweet:Math.round(mon * 0.07 / 25) * 25, rate, mode, realistic, note, floorHit: kcal === floor && mode === "abnehmen" };
 }
+const minToHM = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return pad(Math.floor(m/60)) + ":" + pad(m % 60); };
+function sleepPlan(P){
+  const wake = hmToMin(P.wake || "07:00"); let bed = hmToMin(P.bed || "23:00"); if (bed <= wake) bed += 1440;
+  const close = Math.round((bed - 120) / 30) * 30;
+  const from = wake + 90, to = close - 30, n = Math.max(3, Math.min(7, Math.round((to - from) / 150) + 1));
+  const water = Array.from({ length:n }, (_, i) => minToHM(Math.round((from + (to - from) * i / (n - 1)) / 15) * 15));
+  return { close:minToHM(close), weigh:minToHM(wake + 15), creatine:minToHM(wake + 60), water:water.join(",") };
+}
 let wiz = null;
 function profileWizard(first){
   const P0 = S.profile || {};
   const def = new Date(); def.setMonth(def.getMonth() + 6);
-  wiz = { step:0, first, P:Object.assign({ sex:"m", birthday:S.settings.birthday || "", height:"", weight:latestAvg() ? r1(latestAvg()) : "", act:"sit", now:"", wish:"", goalWeight:"", goalDate:keyOf(def), sunday:true }, P0) };
+  wiz = { step:0, first, P:Object.assign({ sex:"m", birthday:S.settings.birthday || "", height:"", weight:latestAvg() ? r1(latestAvg()) : "", act:"sit", wake:"07:00", bed:"23:00", now:"", wish:"", goalWeight:"", goalDate:keyOf(def), sunday:true }, P0) };
   wizStep();
 }
 function wizStep(){
@@ -1080,7 +1088,10 @@ function wizStep(){
     <div class="grid2"><div><label>Größe (cm)</label><input id="wH" type="number" inputmode="numeric" value="${esc(P.height)}" placeholder="180"></div>
     <div><label>Gewicht (kg)</label><input id="wW" type="number" inputmode="decimal" value="${esc(P.weight)}" placeholder="80"></div></div>
     <div class="mut small" style="margin-top:8px">Am besten morgens nüchtern gewogen.</div>`;
-  if (st === 2) html = `<h2>Wie sieht dein Alltag aus?</h2><div class="mut small">Ohne Sport, der wird extra über Schritte und Training angerechnet.</div>${tiles(ACT, "act", true)}`;
+  if (st === 2) html = `<h2>Wie sieht dein Alltag aus?</h2><div class="mut small">Ohne Sport, der wird extra über Schritte und Training angerechnet.</div>${tiles(ACT, "act", true)}
+    <h3>Schlaf</h3><div class="grid2"><div><label>Ich stehe meist auf um</label><input id="wWake" type="time" value="${esc(P.wake)}"></div>
+    <div><label>Ich gehe meist schlafen um</label><input id="wBed" type="time" value="${esc(P.bed)}"></div></div>
+    <div class="mut small" style="margin-top:6px">Daraus stellt die App „Küche zu“ und deine Erinnerungen ein.</div>`;
   if (st === 3) html = `<h2>Dein Körper jetzt</h2><div class="mut small">Ehrlich sein, das bleibt auf deinem Handy.</div>${tiles(BODY_NOW, "now")}`;
   if (st === 4){ const hr = healthyRange(P.height);
     html = `<h2>Wo willst du hin?</h2><div class="mut small">Gewichte geschätzt für ${P.height} cm und deinen Körperbau (±2–3 kg).</div>
@@ -1099,11 +1110,12 @@ function wizStep(){
   openSheet(head + html + `<div class="row" style="margin-top:16px">${st > 0 ? `<button class="btn sec" id="wBack" style="flex:1">Zurück</button>` : (wiz.first ? `<button class="btn sec" id="wSkip" style="flex:1">Später</button>` : "")}
     <button class="btn" id="wNext" style="flex:2">${st === total - 1 ? "Ziele übernehmen" : "Weiter"}</button></div>`);
   document.querySelectorAll("#sexSeg button").forEach(b => b.onclick = () => { P.sex = b.dataset.v; wizStep(); });
-  document.querySelectorAll(".tile").forEach(b => b.onclick = () => { const key = st === 2 ? "act" : st === 3 ? "now" : "wish"; P[key] = b.dataset.t; if (st >= 3) P.goalWeight = ""; wizStep(); });
+  document.querySelectorAll(".tile").forEach(b => b.onclick = () => { if (st === 2) readInputs(); const key = st === 2 ? "act" : st === 3 ? "now" : "wish"; P[key] = b.dataset.t; if (st >= 3) P.goalWeight = ""; wizStep(); });
   const num = id => parseFloat(String(($(id)||{}).value||"").replace(",", "."));
   const readInputs = () => {
     if (st === 0) P.birthday = $("#wBd").value;
     if (st === 1){ P.height = num("#wH"); P.weight = num("#wW"); P.goalWeight = ""; }
+    if (st === 2){ P.wake = $("#wWake").value || P.wake; P.bed = $("#wBed").value || P.bed; }
     if (st === 5){ P.goalWeight = num("#wGW"); P.goalDate = $("#wGD").value; }
   };
   const showRes = () => {
@@ -1122,6 +1134,7 @@ function wizStep(){
         <div><b>${fmt(G.snack)}</b><span>Snack-Budget</span></div>
       </div>
       <div class="mut small">Grundumsatz ${fmt(G.bmr)} kcal · Verbrauch im Alltag ca. ${fmt(G.tdee)} kcal → ${pace}.</div>
+      ${(() => { const sp = sleepPlan(P); return `<div class="mut small" style="margin-top:6px">🌙 Küche zu ${sp.close} · ⚖️ Wiegen ${sp.weigh} · 💊 Kreatin ${sp.creatine} · 💧 Wasser ${sp.water.split(",").join(", ")}</div>`; })()}
       ${G.note ? `<div class="banner warn" style="margin-top:10px">${esc(G.note)}</div>` : ""}
       ${G.realistic ? `<div class="banner warn" style="margin-top:10px">Bis ${parseKey(P.goalDate).toLocaleDateString("de-DE")} wäre das zu schnell für gesundes ${G.mode === "aufbauen" ? "Aufbauen" : "Abnehmen"}. Realistisch: ca. <b>${parseKey(G.realistic).toLocaleDateString("de-DE",{month:"long",year:"numeric"})}</b>.</div>` : ""}
       ${G.floorHit ? `<div class="banner warn" style="margin-top:10px">Peak30 geht nicht unter ${P.sex === "w" ? "1.200" : "1.500"} kcal. Weniger zu essen wird ohne ärztliche Begleitung nicht empfohlen.</div>` : ""}
@@ -1144,7 +1157,10 @@ function wizStep(){
       startWeight:P.weight, goalWeight:P.goalWeight, birthday:P.birthday, goalDate:P.goalDate });
     so.kcalPlan = [];
     if (!S.weights[calKey()]) S.weights[calKey()] = P.weight;
+    const sp = sleepPlan(P);
+    so.close = sp.close; Object.assign(S.rem, { weigh:sp.weigh, creatine:sp.creatine, water:sp.water });
     S.profile = P; closeSheet(); toast("🎯 Deine Ziele sind eingestellt"); commit();
+    if (typeof scheduleReminders === "function") scheduleReminders(false);
   };
 }
 
@@ -1671,7 +1687,7 @@ function vShop(){
 (function closedCheck(){
   const y = addDays(dayKey(), -1); if (S.stats.closedChecked === y) return;
   const d = S.days[y]; const c = hmToMin(S.settings.close);
-  if (d && d.e.length && !d.e.some(e => { const [h,m] = (e.t||"12:00").split(":").map(Number); const mm = h*60+m; return mm >= c || mm < DAY_SHIFT_H*60; }))
+  if (d && d.e.length && !d.e.some(e => { const [h,m] = (e.t||"12:00").split(":").map(Number); const mm = h*60+m; return c < DAY_SHIFT_H*60 ? (mm >= c && mm < DAY_SHIFT_H*60) : (mm >= c || mm < DAY_SHIFT_H*60); }))
     S.stats.closedDays = (S.stats.closedDays||0) + 1;
   S.stats.closedChecked = y; save();
 })();
