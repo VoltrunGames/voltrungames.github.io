@@ -714,7 +714,11 @@ function results(){
   } else {
     const words = qq.split(/\s+/);
     shownItems = allItems().filter(it => { const n = norm(it.name); return words.every(w => n.includes(w)); }).slice(0, 40);
-    box.innerHTML = (shownItems.length ? shownItems.map(itemLine).join("") : `<div class="empty">Nichts in deiner Liste gefunden.</div>`)
+    const mm = S.meals.filter(m => words.every(w => norm(m.name + " " + m.items.map(i => i.name).join(" ")).includes(w)));
+    box.innerHTML = (mm.length ? `<h3>🍱 Deine Mahlzeiten</h3>` + mm.map(m => `<div class="entry tap" data-meal="${m.id}"><span>${(SLOTS.find(x => x[0] === m.slot) || SLOTS[3])[1]}</span>
+        <div class="nm"><div>${esc(m.name)}</div><div class="mut small">${m.items.map(i => esc(i.name)).join(", ")}</div></div>
+        <div class="kc">${fmt(m.items.reduce((a, i) => a + i.kcal, 0))}</div></div>`).join("") + (shownItems.length ? `<h3>Lebensmittel</h3>` : "") : "")
+      + (shownItems.length ? shownItems.map(itemLine).join("") : (mm.length ? "" : `<div class="empty">Nichts in deiner Liste gefunden.</div>`))
       + (qq.length >= 3 ? `<button class="btn sec full" id="offSearch" style="margin-top:8px">🌍 In Open Food Facts suchen</button>` : "")
       + `<button class="btn sec full" id="qAsQuick" style="margin-top:8px">⚡ „${esc(query.trim())}“ als Schnell-Eintrag</button>`;
     const os = $("#offSearch"); if (os) os.onclick = () => offSearch(query.trim());
