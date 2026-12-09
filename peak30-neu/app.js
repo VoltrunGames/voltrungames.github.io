@@ -457,7 +457,7 @@ function quickAdd(slot){
     <div id="qRes">
       ${sug.length ? `<h3 style="margin-top:14px">Sonst bei dir</h3><div class="card" style="padding:4px 14px">${sug.map((o, i) => row(o, i, "s")).join("")}</div>` : `<div class="mut small" style="margin:14px 2px">Noch keine Vorschläge. Was du einträgst, merkt sich die App für die nächsten Male.</div>`}
       ${eve.length ? `<h3>Passt noch ins Budget</h3><div class="card" style="padding:4px 14px">${eve.map((o, i) => row(o, i, "e")).join("")}</div>` : ""}
-      <button class="btn sec full" id="qQuick" style="margin-top:6px">⚡ Nur kcal eintragen</button>
+      <button class="btn sec full" id="qQuick" style="margin-top:6px">✏️ Selbst eintragen</button>
     </div>`);
   addSlot = slot;
   const pick = key => (key[0] === "s" ? sug : eve)[+key.slice(1)];
@@ -473,7 +473,7 @@ function quickAdd(slot){
     const words = q.split(/\s+/), res = allItems().filter(it => { const n = norm(it.name); return words.every(w => n.includes(w)); }).slice(0, 15);
     $("#qRes").innerHTML = (res.length ? `<div class="card" style="padding:4px 14px;margin-top:12px">${res.map((it, i) => `<div class="entry tap" data-r="${i}"><div class="nm"><div>${esc(it.name)}</div><div class="mut small">${it.dish ? fmt(it.kcal) + " kcal pro Portion" : fmt(it.kcal100) + " kcal / 100 g"}</div></div></div>`).join("")}</div>` : `<div class="mut small" style="margin:12px 2px">Nichts in deiner Liste.</div>`)
       + (q.length >= 3 ? `<button class="btn sec full" id="qOff" style="margin-top:6px">🌍 Online suchen</button>` : "")
-      + `<button class="btn sec full" id="qQ2" style="margin-top:8px">⚡ „${esc(qs.value.trim())}“ nur mit kcal</button>`;
+      + `<button class="btn sec full" id="qQ2" style="margin-top:8px">✏️ „${esc(qs.value.trim())}“ selbst eintragen</button>`;
     document.querySelectorAll("[data-r]").forEach(el => el.onclick = () => { const s0 = addSlot; addSheet(res[+el.dataset.r]); addSlot = s0; });
     const qo = $("#qOff"); if (qo) qo.onclick = () => { const s0 = addSlot, term = qs.value.trim(); closeSheet(); addSlot = s0; tab = "essen"; essenMode = "add"; query = term; render(); offSearch(term); };
     $("#qQ2").onclick = () => { const s0 = addSlot; quickSheet(qs.value.trim()); addSlot = s0; };
@@ -553,7 +553,7 @@ function allItems(){
 }
 function norm(s){ return s.toLowerCase().replace(/ä/g,"a").replace(/ö/g,"o").replace(/ü/g,"u").replace(/ß/g,"ss"); }
 function itemLine(it, i){
-  const info = it.dish ? `${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion` : `${fmt(it.kcal100)} kcal · ${r1(it.p100)} g Eiweiß / 100 g`;
+  const info = it.dish ? `${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro ${it.perLabel || "Portion"}` : `${fmt(it.kcal100)} kcal · ${r1(it.p100)} g Eiweiß / 100 g`;
   return `<div class="list-item" data-it="${i}"><span class="dot" style="background:${CAT[it.cat||"m"].c}"></span>
     <div class="nm"><div>${esc(it.name)}</div><div class="mut small">${info}</div></div><span class="chip">${esc(it.src||"")}</span></div>`;
 }
@@ -699,7 +699,7 @@ function foodManager(){
     <button class="btn full" id="fmNew">➕ Neues Lebensmittel anlegen</button>
     <h3>Eigene & gescannte (${own.length})</h3>
     ${own.length ? own.map(([key, f]) => `<div class="entry tap" data-fedit="${esc(key)}"><span class="dot" style="background:${CAT[f.cat||"m"].c}"></span>
-      <div class="nm"><div>${esc(f.name)}</div><div class="mut small">${fmt(f.kcal100)} kcal · ${r1(f.p100)} g Eiweiß / 100 g${f.barcode ? " · 🏷️" : ""}</div></div><div class="kc">✏️</div></div>`).join("")
+      <div class="nm"><div>${esc(f.name)}</div><div class="mut small">${f.dish ? fmt(f.kcal) + " kcal · " + r1(f.p) + " g Eiweiß pro " + (f.perLabel || "Portion") : fmt(f.kcal100) + " kcal · " + r1(f.p100) + " g Eiweiß / 100 g"}${f.barcode ? " · 🏷️" : ""}</div></div><div class="kc">✏️</div></div>`).join("")
       : `<div class="empty">Noch keine. Gescannte Produkte landen automatisch hier.</div>`}
     <h3>Favoriten (${favs.length})</h3>
     <div class="mut small" style="margin-bottom:6px">Erscheinen oben unter „Essen“. ✕ nimmt sie aus der Liste, deine Einträge bleiben.</div>
@@ -708,7 +708,27 @@ function foodManager(){
   document.querySelectorAll("[data-fedit]").forEach(el => el.onclick = () => foodEdit(el.dataset.fedit));
   document.querySelectorAll("[data-fdel]").forEach(b => b.onclick = () => { delete S.uses[b.dataset.fdel]; save(); foodManager(); if (tab === "essen") results(); });
 }
+function dishEdit(key){
+  const f = S.myFoods[key], w = f.perLabel || "Portion"; let cat = f.cat || "m";
+  openSheet(`<h2>Bearbeiten</h2>
+    <label>Name</label><input id="fN" value="${esc(f.name)}">
+    <div class="grid2"><div><label>kcal pro ${w}</label><input id="fK" type="number" inputmode="decimal" value="${esc(f.kcal)}"></div>
+      <div><label>Eiweiß pro ${w}</label><input id="fP" type="number" inputmode="decimal" value="${esc(f.p)}"></div></div>
+    <label>Kategorie</label>${catSeg("fcs", cat)}
+    <button class="btn full" id="fSave" style="margin-top:14px">Speichern</button>
+    <div class="row" style="margin-top:8px"><button class="btn sec" id="fBack" style="flex:1">← Zurück</button><button class="btn bad" id="fDel" style="flex:1">Löschen</button></div>`);
+  bindSeg("fcs", c => cat = c);
+  const num = id => parseFloat(String($(id).value).replace(",", "."));
+  $("#fBack").onclick = foodManager;
+  $("#fSave").onclick = () => { const name = $("#fN").value.trim(), k = num("#fK"); if (!name || !(k >= 0)) return toast("Name und kcal prüfen");
+    const nf = Object.assign({}, f, { name, kcal:r0(k), p:r1(num("#fP") || 0), cat });
+    if (f.name !== name && S.uses[f.name]){ S.uses[name] = S.uses[f.name]; delete S.uses[f.name]; }
+    if (S.uses[name]) S.uses[name].it = Object.assign({}, nf, { src:"Favorit" });
+    S.myFoods[key] = nf; save(); toast("✓ Gespeichert"); foodManager(); if (tab === "essen") results(); };
+  $("#fDel").onclick = () => { if (confirm("„" + f.name + "“ löschen? Deine Einträge bleiben.")){ delete S.myFoods[key]; save(); foodManager(); if (tab === "essen") results(); } };
+}
 function foodEdit(key){
+  if (key && S.myFoods[key].dish) return dishEdit(key);
   const f = key ? S.myFoods[key] : { name:"", kcal100:"", p100:"", portion:"Portion", portionG:100, cat:curCat || "m" };
   let cat = f.cat || "m";
   openSheet(`<h2>${key ? "Lebensmittel bearbeiten" : "Neues Lebensmittel"}</h2>
@@ -747,7 +767,7 @@ function vEssen(){
     ${viewDay ? `<div class="banner warn">📅 Einträge landen am ${parseKey(viewDay).toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})}. <a href="#" id="eToday">Lieber heute</a></div>` : ""}
     <div class="grid2" style="margin-bottom:12px">
       <button class="btn" id="scanBtn" style="padding:18px">📷 Scannen</button>
-      <button class="btn sec" id="quickBtn" style="padding:18px">⚡ Schnell</button>
+      <button class="btn sec" id="quickBtn" style="padding:18px">✏️ Eigenes</button>
     </div>
     <input id="q" type="search" placeholder="Suchen: Hähnchen, Döner, Skyr …" value="${esc(query)}" autocomplete="off">
     <div id="results" style="margin-top:12px"></div>`;
@@ -783,7 +803,7 @@ function results(){
         <div class="kc">${fmt(m.items.reduce((a, i) => a + i.kcal, 0))}</div></div>`).join("") + (shownItems.length ? `<h3>Lebensmittel</h3>` : "") : "")
       + (shownItems.length ? shownItems.map(itemLine).join("") : (mm.length ? "" : `<div class="empty">Nichts in deiner Liste gefunden.</div>`))
       + (qq.length >= 3 ? `<button class="btn sec full" id="offSearch" style="margin-top:8px">🌍 In Open Food Facts suchen</button>` : "")
-      + `<button class="btn sec full" id="qAsQuick" style="margin-top:8px">⚡ „${esc(query.trim())}“ als Schnell-Eintrag</button>`;
+      + `<button class="btn sec full" id="qAsQuick" style="margin-top:8px">✏️ „${esc(query.trim())}“ selbst eintragen</button>`;
     const os = $("#offSearch"); if (os) os.onclick = () => offSearch(query.trim());
     $("#qAsQuick").onclick = () => quickSheet(query.trim());
   }
@@ -865,9 +885,9 @@ function addSheet(it){
     // Vorauswahl: Light/mager, außer im Kühlschrank ist nur eine andere Variante
     const sel = vars.map(v => { const o = P30_VARTYPES[v[0]].o; if (S.fridge[o[0][3]]) return 0; const i = o.findIndex(x => S.fridge[x[3]]); return i > 0 ? i : 0; });
     const hasRec = !!(window.P30_RECIPES && P30_RECIPES[it.name]);
-    openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro Portion</div>
+    openSheet(`<h2>${esc(it.name)}</h2><div class="mut">${fmt(it.kcal)} kcal · ${r0(it.p)} g Eiweiß pro ${it.perLabel || "Portion"}</div>
       ${hasRec ? `<button class="btn sec full" id="recBtn" style="margin-top:12px">📖 Rezept ansehen</button>` : ""}
-      <label>Portionen</label><div class="seg" id="por">${[0.5,1,1.5,2,3].map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
+      <label>${it.perLabel ? "Anzahl" : "Portionen"}</label><div class="seg" id="por">${(it.perLabel ? [1,2,3,4,6] : [0.5,1,1.5,2,3]).map(v => `<button data-v="${v}" class="${v===1?"on":""}">${String(v).replace(".",",")}</button>`).join("")}</div>
       ${vars.map((v, vi) => { const T = P30_VARTYPES[v[0]]; return `<label>${T.l}</label><div class="seg" data-vseg="${vi}">${T.o.map((o, oi) =>
         `<button data-vo="${oi}" class="${sel[vi]===oi?"on":""}">${o[0]}${(S.fridgeProd||{})[o[3]] ? " ✓" : (o[1] ? " +" + fmt(o[1]*v[1]) : "")}</button>`).join("")}</div>
         ${T.o.some(o => (S.fridgeProd||{})[o[3]]) ? `<div class="mut small">✓ = dein gescanntes Produkt: ${T.o.filter(o => (S.fridgeProd||{})[o[3]]).map(o => esc(S.fridgeProd[o[3]].name) + " (" + fmt(S.fridgeProd[o[3]].kcal100) + " kcal/100 g)").join(", ")}</div>` : ""}`; }).join("")}
@@ -975,19 +995,51 @@ function recipeSheet(it){
   const rs = $("#recShop"); if (rs) rs.onclick = () => { const n = addMissingToShop(it.name); toast("🛒 " + n + " auf die Einkaufsliste"); closeSheet(); render(); };
 }
 
+// Selbst eintragen: wird immer als eigenes Lebensmittel gespeichert und ist danach in der Suche
 function quickSheet(name){
-  let cat = curCat || defaultCat();
-  openSheet(`<h2>⚡ Schnell-Eintrag</h2>
-    <label>Was?</label><input id="qn" value="${esc(name||"")}" placeholder="z. B. Essen bei Oma">
-    <div class="grid2"><div><label>kcal</label><input id="qk" type="number" inputmode="numeric" placeholder="500"></div>
-    <div><label>Eiweiß (g)</label><input id="qp" type="number" inputmode="decimal" placeholder="optional"></div></div>
+  let cat = curCat || defaultCat(), per = "p";
+  const known = Object.entries(S.myFoods).find(([, f]) => name && norm(f.name) === norm(name));
+  if (known){ addSheet(known[1]); return; }
+  openSheet(`<h2>✏️ Selbst eintragen</h2>
+    <label>Was?</label><input id="qn" value="${esc(name||"")}" placeholder="z. B. Taco-Schale, Essen bei Oma">
+    <label>Werte stehen pro …</label>
+    <div class="seg" id="qper"><button data-c="p" class="on">Portion</button><button data-c="g">100 g</button><button data-c="u">Stück</button></div>
+    <div class="grid2"><div><label id="qkL">kcal pro Portion</label><input id="qk" type="number" inputmode="decimal" placeholder="500"></div>
+    <div><label id="qpL">Eiweiß pro Portion</label><input id="qp" type="number" inputmode="decimal" placeholder="optional"></div></div>
+    <div id="quW" style="display:none"><label>1 Stück wiegt (g)</label><input id="qug" type="number" inputmode="decimal" placeholder="optional, z. B. 12"></div>
+    <label id="qaL">Wie viele Portionen?</label><input id="qa" type="number" inputmode="decimal" value="1">
     <label>Kategorie</label>${catSeg("cs", cat)}
-    <button class="btn full" id="qOk" style="margin-top:12px">Hinzufügen</button>`);
+    <div class="card" style="margin-top:12px;padding:12px 16px"><b id="qSum">–</b></div>
+    <button class="btn full" id="qOk">Hinzufügen</button>
+    <div class="mut small" style="margin-top:8px">Wird gespeichert. Nächstes Mal einfach suchen.</div>`);
+  const num = id => parseFloat(String($(id).value).replace(",", "."));
+  const calc = () => { const k = num("#qk"), p = num("#qp") || 0, a = num("#qa");
+    if (!(k >= 0) || !(a > 0)) { $("#qSum").textContent = "–"; return null; }
+    const f = per === "g" ? a / 100 : a; $("#qSum").textContent = fmt(k * f) + " kcal · " + String(r1(p * f)).replace(".", ",") + " g Eiweiß"; return { k, p, a }; };
   bindSeg("cs", c => cat = c);
+  document.querySelectorAll("#qper button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#qper button").forEach(x => x.classList.remove("on")); b.classList.add("on"); per = b.dataset.c;
+    const w = { p:"Portion", g:"100 g", u:"Stück" }[per];
+    $("#qkL").textContent = "kcal pro " + w; $("#qpL").textContent = "Eiweiß pro " + w;
+    $("#quW").style.display = per === "u" ? "" : "none";
+    $("#qaL").textContent = per === "g" ? "Wie viel gegessen (g)?" : per === "u" ? "Wie viele Stück?" : "Wie viele Portionen?";
+    $("#qa").value = per === "g" ? 100 : 1; calc(); });
+  ["#qk", "#qp", "#qa"].forEach(id => $(id).oninput = calc);
   setTimeout(() => (name ? $("#qk") : $("#qn")).focus(), 50);
   $("#qOk").onclick = () => {
-    const k = parseFloat($("#qk").value); if (!(k >= 0)) return toast("Bitte kcal eingeben");
-    logEntry({ name:($("#qn").value.trim() || "Schnell-Eintrag"), dish:true, kcal:k, p:parseFloat(String($("#qp").value).replace(",", "."))||0, cat }, 1);
+    const v = calc(); if (!v) return toast("Bitte kcal und Menge eingeben");
+    const nm = $("#qn").value.trim() || "Eigener Eintrag", ug = num("#qug");
+    let it, amt;
+    if (per === "g"){ if (v.k > 1000) return toast("kcal pro 100 g prüfen");
+      it = { name:nm, kcal100:r1(v.k), p100:r1(v.p), portion:"Portion", portionG:100, cat, src:"Eigene" }; amt = v.a;
+      S.lastAmt[nm] = { mode:"g", g:v.a }; }
+    else if (per === "u" && ug > 0){
+      it = { name:nm, kcal100:r1(v.k / ug * 100), p100:r1(v.p / ug * 100), portion:"Stück", portionG:ug, unitName:"Stück", unitG:ug, cat, src:"Eigene" }; amt = v.a * ug;
+      S.units[nm] = { unitName:"Stück", unitG:ug }; S.lastAmt[nm] = { mode:"unit", n:v.a }; }
+    else { it = { name:nm, dish:true, kcal:r0(v.k), p:r1(v.p), cat, src:"Eigene" }; if (per === "u") it.perLabel = "Stück"; amt = v.a; }
+    const old = Object.keys(S.myFoods).find(kk => norm(S.myFoods[kk].name) === norm(nm));
+    S.myFoods[old || ("n" + uid())] = it;
+    logEntry(it, amt);
   };
 }
 
